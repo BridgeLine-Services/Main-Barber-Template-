@@ -137,6 +137,9 @@ ok(hasLocationAccess(owner, 'biz_a') && hasLocationAccess(owner, 'biz_b'), 'an o
 ok(hasLocationAccess(regional, 'biz_a') && !hasLocationAccess(regional, 'biz_b'), 'a regional manager sees only their assigned region')
 ok(hasLocationAccess(local, 'biz_b') && !hasLocationAccess(local, 'biz_a'), 'a location user sees only their own location')
 ok(page.includes('context.locationBusinessIds'), 'the page loads exactly the locations the context allows')
+ok(page.includes("can(context.role, 'locations.read')") && page.includes("can(context.role, 'staff.assign')"), 'organization management destinations are filtered by their capabilities')
+ok(page.includes("can(context.role, 'locations.manage')") && page.includes("can(context.role, 'organization.manage')"), 'region and people management links require their explicit capabilities')
+ok(page.includes('Your role has no organization management actions on this page.'), 'roles without management links get a clear explanation')
 
 // ─── single-shop users keep their own dashboard ────────────────────────────
 console.log('\n--- a shop without an organization is not an error ---')

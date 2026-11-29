@@ -116,6 +116,28 @@ export default async function OrganizationOverviewPage({
   const metrics = report ? summaryMetrics(report) : []
   const locations = report ? locationViews(report) : []
   const notice = report ? unverifiedNotice(report) : null
+  const managementLinks = [
+    can(context.role, 'locations.read') && {
+      href: '/dashboard/organization/locations',
+      label: 'Shop locations',
+      blurb: 'Review the locations included in your access.',
+    },
+    can(context.role, 'staff.assign') && {
+      href: '/dashboard/organization/assignments',
+      label: 'Employees and assignments',
+      blurb: 'Review who works at the locations you look after.',
+    },
+    can(context.role, 'locations.manage') && {
+      href: '/dashboard/organization/regions',
+      label: 'Regions',
+      blurb: 'Group shops and manage regional assignments.',
+    },
+    can(context.role, 'organization.manage') && {
+      href: '/dashboard/organization/people',
+      label: 'People and access',
+      blurb: 'Invite organization members and manage their access.',
+    },
+  ].filter((item): item is NonNullable<typeof item> => Boolean(item))
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -274,23 +296,24 @@ export default async function OrganizationOverviewPage({
             </div>
           ))}
         </dl>
-        <nav aria-label="Organization management" className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {[
-            { href: '/dashboard/organization/locations', label: 'Shop locations', blurb: 'Add a shop, change its details, open it or start closing it.' },
-            { href: '/dashboard/organization/assignments', label: 'Employees and assignments', blurb: 'Who works where, from when to when, and the history of it.' },
-            { href: '/dashboard/organization/regions', label: 'Regions', blurb: 'Group shops and see who looks after each region.' },
-            { href: '/dashboard/organization/people', label: 'People and access', blurb: 'Invite people and set what their role may do.' },
-          ].map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="rounded-lg border border-border p-3 hover:bg-[var(--dash-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span className="block text-sm font-medium text-foreground">{item.label}</span>
-              <span className="mt-1 block text-xs text-muted-foreground">{item.blurb}</span>
-            </Link>
-          ))}
-        </nav>
+        {managementLinks.length > 0 ? (
+          <nav aria-label="Organization management" className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {managementLinks.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="rounded-lg border border-border p-3 hover:bg-[var(--dash-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="block text-sm font-medium text-foreground">{item.label}</span>
+                <span className="mt-1 block text-xs text-muted-foreground">{item.blurb}</span>
+              </Link>
+            ))}
+          </nav>
+        ) : (
+          <p className="mt-4 rounded-lg border border-border p-3 text-sm text-muted-foreground">
+            Your role has no organization management actions on this page.
+          </p>
+        )}
       </section>
 
       <p className="text-xs text-muted-foreground">
