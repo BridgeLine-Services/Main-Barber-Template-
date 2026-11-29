@@ -6,6 +6,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { isFeatureEnabledForBusiness } from '@/lib/features'
 import { createBarberSchema } from '@/lib/validation'
+import { normalizeCompensationConfig } from '@/lib/pay/compensation-config'
 import { hashPassword } from '@/lib/passwords'
 import { handleApiError, validationError } from '@/lib/api-errors'
 import { logAudit } from '@/lib/auth-helpers'
@@ -54,7 +55,23 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       )
     }
-    const { name, specialty, bio, photo, isActive, order, serviceIds, yearsExperience } = parseResult.data
+    const {
+      name, specialty, bio, photo, isActive, order, serviceIds, yearsExperience,
+      compensationModel, hourlyRate, boothRentAmount, boothRentPeriod,
+    } = parseResult.data
+    // Compensation is validated as a set, not field by field: which fields are required
+    // depends on the model, and a mismatch is what makes payroll answer "could not be
+    // worked out". Only an owner reaches this route, which is the rule for pay settings.
+    const compensation = normalizeCompensationConfig({
+      model: compensationModel,
+      hourlyRate,
+      boothRentAmount,
+      boothRentPeriod,
+    })
+    if (compensation.ok === false) {
+      const { field, message } = compensation
+      return NextResponse.json({ error: message, details: { [field]: message } }, { status: 400 })
+    }
     const { email, password } = body
     // Tenant isolation: linked services must belong to THIS business
     if (serviceIds?.length) {
@@ -101,6 +118,7 @@ export async function POST(req: NextRequest) {
           photo: photo || null,
           isActive: isActive ?? true,
           order: order ?? 0,
+          ...compensation.value,
           services: serviceIds?.length
             ? { create: serviceIds.map((id: string) => ({ serviceId: id })) }
             : undefined,

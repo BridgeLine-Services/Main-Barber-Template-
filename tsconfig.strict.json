@@ -14,6 +14,9 @@
     "src/lib/marketing/birthday.ts",
     "src/lib/growth/referral-rewards.ts",
     "src/lib/growth/referral-ledger.ts",
-    "src/lib/marketing/performance.ts"
+    "src/lib/marketing/performance.ts",
+    "src/lib/organization/**/*.ts",
+    "src/lib/payments/**/*.ts",
+    "src/lib/pay/**/*.ts"
   ]
 }

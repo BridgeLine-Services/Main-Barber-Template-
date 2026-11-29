@@ -93,8 +93,10 @@ export function describePricing(
   const approved = exceptions.filter((exception) => exception.businessId === businessId)
   if (approved.length > 0) {
     const example = approved[0]
-    const template = templates.find((entry) => entry.id === example.templateId)
-    const explanation = template
+    // `approved.length > 0` guarantees an element, but the type does not, and the price
+    // explanation is only worth showing when there is a real example to explain.
+    const template = example ? templates.find((entry) => entry.id === example.templateId) : undefined
+    const explanation = template && example
       ? resolveServicePrice(template, example, businessId).explanation
       : 'This location has an approved price that differs from the standard.'
     return {
@@ -103,10 +105,19 @@ export function describePricing(
       tone: 'exception',
     }
   }
-  const cheapest = templates.reduce((lowest, entry) => (entry.defaultPriceCents < lowest.defaultPriceCents ? entry : lowest), templates[0])
+  // reduce over an empty array with no initial value throws, so the seed is explicit and
+  // the "from" price is only claimed when there is a price to claim.
+  const cheapest = templates.reduce<typeof templates[number] | undefined>(
+    (lowest, entry) => (lowest && lowest.defaultPriceCents <= entry.defaultPriceCents ? lowest : entry),
+    undefined,
+  )
   return {
     label: 'Standard service prices',
-    detail: `${templates.length} shared service${templates.length === 1 ? '' : 's'}, from ${formatCents(cheapest.defaultPriceCents)}.`,
+    // Without a price there is no "from" figure. Saying "from $0.00" would be a claim the
+    // shop never made, so the count stands alone.
+    detail: cheapest
+      ? `${templates.length} shared service${templates.length === 1 ? '' : 's'}, from ${formatCents(cheapest.defaultPriceCents)}.`
+      : `${templates.length} shared service${templates.length === 1 ? '' : 's'}.`,
     tone: 'standard',
   }
 }

@@ -29,6 +29,18 @@ import {
   type Verdict,
 } from './location-management'
 
+/**
+ * The first reason from a refusal, for the response body.
+ *
+ * A refusal always carries at least one reason, but the type does not say so, and the
+ * message sent to the browser must never be the string "undefined". The fallback is a
+ * plain sentence rather than a technical one, because it is shown to an owner.
+ */
+function firstReason(reasons: string[], fallback: string): string {
+  const first = reasons[0]
+  return typeof first === 'string' && first.trim() ? first : fallback
+}
+
 export interface ManagedLocation extends LocationFacts {
   city: string | null
   state: string | null
@@ -160,10 +172,10 @@ export async function createLocation(
   }
 
   const validation = validateLocationDraft(input)
-  if (!validation.allowed) return fail(400, validation.reasons[0], validation.reasons)
+  if (!validation.allowed) return fail(400, firstReason(validation.reasons, 'That location change could not be saved.'), validation.reasons)
 
   const regionVerdict = regionChangeVerdict(context.regions, input.region ?? null)
-  if (!regionVerdict.allowed) return fail(403, regionVerdict.reasons[0], regionVerdict.reasons)
+  if (!regionVerdict.allowed) return fail(403, firstReason(regionVerdict.reasons, 'You do not have access to that region.'), regionVerdict.reasons)
 
   const existing = await loadManagedLocations(context)
   const duplicate = findDuplicateLocation(String(input.name), existing)
@@ -266,10 +278,10 @@ export async function updateLocation(
   }
 
   const validation = validateLocationDraft(input)
-  if (!validation.allowed) return fail(400, validation.reasons[0], validation.reasons)
+  if (!validation.allowed) return fail(400, firstReason(validation.reasons, 'That location change could not be saved.'), validation.reasons)
 
   const regionVerdict = regionChangeVerdict(context.regions, input.region ?? null)
-  if (!regionVerdict.allowed) return fail(403, regionVerdict.reasons[0], regionVerdict.reasons)
+  if (!regionVerdict.allowed) return fail(403, firstReason(regionVerdict.reasons, 'You do not have access to that region.'), regionVerdict.reasons)
 
   const existing = await loadManagedLocations(context)
   const duplicate = findDuplicateLocation(String(input.name), existing.filter((row) => row.businessId !== businessId))
@@ -346,7 +358,7 @@ export async function transitionLocation(
 
   if (input.action === 'activate') {
     const verdict: Verdict = activationVerdict(location, location.readiness)
-    if (!verdict.allowed) return fail(409, verdict.reasons[0], verdict.reasons)
+    if (!verdict.allowed) return fail(409, firstReason(verdict.reasons, 'That change conflicts with the current setup.'), verdict.reasons)
     return writeTransition(context, actorId, location, 'active', 'location.activate',
       `Opened ${location.name}. It can now take bookings.`)
   }
@@ -364,7 +376,7 @@ export async function transitionLocation(
   if (input.action === 'close') {
     const review = await loadClosureReview(context, businessId, Boolean(input.recordsExported))
     if (!review) return fail(404, 'That location could not be found.')
-    if (!review.allowed) return fail(409, review.reasons[0], review.reasons)
+    if (!review.allowed) return fail(409, firstReason(review.reasons, 'That change needs attention before it can go ahead.'), review.reasons)
     return writeTransition(context, actorId, location, 'closed', 'location.close',
       `Closed ${location.name}. Its appointments, payments, commissions and customer records are kept.`,
       { recordsExported: Boolean(input.recordsExported) })
@@ -372,7 +384,7 @@ export async function transitionLocation(
 
   if (input.action === 'reopen') {
     const plan = reopenPlan({ status: location.status, reason: input.reason, acknowledged: input.acknowledged })
-    if (!plan.ok) return fail(409, plan.errors[0], plan.errors)
+    if (!plan.ok) return fail(409, firstReason(plan.errors, 'The change could not be completed as entered.'), plan.errors)
     const reason = (input.reason ?? '').trim()
     return writeTransition(
       context,
@@ -500,7 +512,7 @@ export async function renameRegion(
   if (!can(context.role, 'locations.manage')) return fail(403, 'Your role cannot rename a region.')
   const locations = await loadManagedLocations(context)
   const plan = planRegionRename(locations, from, to, context.regions)
-  if (!plan.allowed) return fail(400, plan.reasons[0], plan.reasons)
+  if (!plan.allowed) return fail(400, firstReason(plan.reasons, 'That location could not be saved.'), plan.reasons)
 
   try {
     await prisma.$transaction(async (tx) => {

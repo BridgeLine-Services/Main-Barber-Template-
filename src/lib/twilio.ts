@@ -94,7 +94,7 @@ export async function sendSms(to: string, body: string): Promise<SmsResult> {
     console.error('Twilio fetch error:', error)
     return {
       success: false,
-      error: error.message || 'Network error sending SMS',
+      error: (error instanceof Error && error.message) || 'Network error sending SMS',
     }
   }
 }

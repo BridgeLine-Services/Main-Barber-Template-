@@ -111,6 +111,12 @@ export const createBarberSchema = z.object({
   isActive: z.boolean().optional(),
   order: z.number().int().optional(),
   serviceIds: z.array(z.string()).optional(),
+  // Compensation: the four approved models. The model-specific requirements are enforced by
+  // normalizeCompensationConfig(), which is the same rule set the barber screen uses.
+  compensationModel: z.enum(['COMMISSION', 'HOURLY', 'BOOTH_RENTAL', 'HYBRID']).optional(),
+  hourlyRate: z.number().min(0).max(100000).nullable().optional(),
+  boothRentAmount: z.number().min(0).max(100000).nullable().optional(),
+  boothRentPeriod: z.enum(['WEEKLY', 'MONTHLY']).nullable().optional(),
 })
 
 export const updateBarberSchema = z.object({
@@ -122,6 +128,12 @@ export const updateBarberSchema = z.object({
   isActive: z.boolean().optional(),
   order: z.number().int().optional(),
   serviceIds: z.array(z.string()).optional(),
+  // Compensation: the four approved models. The model-specific requirements are enforced by
+  // normalizeCompensationConfig(), which is the same rule set the barber screen uses.
+  compensationModel: z.enum(['COMMISSION', 'HOURLY', 'BOOTH_RENTAL', 'HYBRID']).optional(),
+  hourlyRate: z.number().min(0).max(100000).nullable().optional(),
+  boothRentAmount: z.number().min(0).max(100000).nullable().optional(),
+  boothRentPeriod: z.enum(['WEEKLY', 'MONTHLY']).nullable().optional(),
 })
 
 // ─── Dashboard: Schedule ───────────────────────────────────────────────────

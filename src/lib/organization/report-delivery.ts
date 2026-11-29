@@ -33,7 +33,12 @@ export function organizationReportDeliveryRetry(
     }
   }
 
-  const delayMinutes = REPORT_RETRY_DELAYS_MINUTES[Math.min(attempt - 1, REPORT_RETRY_DELAYS_MINUTES.length - 1)]
+  // Same guard as invitation delivery: never let a missing schedule entry produce an
+// invalid retry date.
+const delayMinutes =
+    REPORT_RETRY_DELAYS_MINUTES[Math.min(attempt - 1, REPORT_RETRY_DELAYS_MINUTES.length - 1)] ??
+    REPORT_RETRY_DELAYS_MINUTES[REPORT_RETRY_DELAYS_MINUTES.length - 1] ??
+    60
   return {
     retryAt: new Date(now + delayMinutes * 60_000),
     message: 'Temporary email delivery issue. Another attempt is scheduled.',

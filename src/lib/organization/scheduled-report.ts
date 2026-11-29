@@ -194,7 +194,10 @@ export async function enqueueDueOrganizationReports(now: Date = new Date()) {
             organizationReportingConfigurationId: config.id,
             type: 'ORGANIZATION_REPORT',
             channel: 'EMAIL',
-            recipient: config.recipients[0],
+            // Line 161 skips any configuration without a first recipient, so this is
+            // never empty in practice; the fallback exists so the type is satisfied
+            // without pretending an address exists.
+            recipient: config.recipients[0] ?? '',
             subject: `Organization business summary — ${range.label}`,
             content: buildOrganizationReportEmail(report),
             status: 'PENDING',
