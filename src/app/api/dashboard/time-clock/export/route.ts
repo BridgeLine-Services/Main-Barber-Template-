@@ -75,7 +75,8 @@ export async function GET(request: Request) {
         breakMinutes: e.breakMinutes,
         breaks: e.breaks.map((b) => ({ startedAt: b.startedAt, endedAt: b.endedAt })),
       })),
-      settings
+      settings,
+      tz
     )
 
     const filename = `time-clock-${preset}-${new Date().toISOString().slice(0, 10)}.csv`

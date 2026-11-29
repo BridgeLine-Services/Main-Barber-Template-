@@ -14,9 +14,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/components/ui/use-toast'
+import { fetchDashboardJson, myTimeClockResponseSchema } from '@/lib/time-clock-dashboard-data'
 import { Loader2, Coffee, LogIn, LogOut, Timer } from 'lucide-react'
 
 interface MyData {
+  timezone: string
   state: 'IN' | 'BREAK' | 'OUT'
   since: string | null
   summary: {
@@ -31,28 +33,30 @@ interface MyData {
   entries: { id: string; clockInAt: string; clockOutAt: string | null; breakMinutes: number }[]
 }
 
-const fmt = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '—'
+const fmt = (iso: string | null, timezone: string) =>
+  iso ? new Date(iso).toLocaleString([], { dateStyle: 'short', timeStyle: 'short', timeZone: timezone }) : '—'
 const hours = (n: number) => n.toFixed(2)
 
 export function MyTimeClockClient({ available }: { available: boolean }) {
   const { toast } = useToast()
   const [loading, setLoading] = useState(available)
   const [data, setData] = useState<MyData | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [punching, setPunching] = useState(false)
 
   const load = useCallback(async () => {
     if (!available) return
     setLoading(true)
-    try {
-      const res = await fetch('/api/dashboard/time-clock/my')
-      if (!res.ok) throw new Error()
-      setData(await res.json())
-    } catch {
-      toast({ title: 'Could not load your time clock', variant: 'destructive' })
-    } finally {
-      setLoading(false)
+    const result = await fetchDashboardJson('/api/dashboard/time-clock/my', myTimeClockResponseSchema)
+    if (result.success) {
+      setData(result.data)
+      setLoadFailed(false)
+    } else {
+      setData(null)
+      setLoadFailed(true)
+      toast({ title: 'Could not load your time clock', description: 'Your hours are unavailable until the data can be verified.', variant: 'destructive' })
     }
+    setLoading(false)
   }, [available, toast])
 
   useEffect(() => {
@@ -76,12 +80,13 @@ export function MyTimeClockClient({ available }: { available: boolean }) {
             })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error ?? 'Request failed')
-      toast({ title: body.code === 'BREAK_ALREADY_ACTIVE' ? 'Already on break' : 'Done' })
-      void load()
+      const successTitle = kind === 'in' ? 'You are clocked in' : kind === 'out' ? 'You are clocked out' : data?.state === 'BREAK' ? 'Break ended' : 'Break started'
+      toast({ title: successTitle, description: 'Your time record has been updated.' })
+      await load()
     } catch (err) {
       toast({
         title: 'Could not record that',
-        description: err instanceof Error ? err.message : undefined,
+        description: err instanceof Error ? err.message : 'Please try again. If this continues, ask your shop owner for help.',
         variant: 'destructive',
       })
     } finally {
@@ -104,6 +109,7 @@ export function MyTimeClockClient({ available }: { available: boolean }) {
   }
 
   const state = data?.state ?? 'OUT'
+  const timezone = data?.timezone ?? 'UTC'
   const today = data?.summary.find((s) => s.preset === 'today')
   const week = data?.summary.find((s) => s.preset === 'week')
 
@@ -112,6 +118,12 @@ export function MyTimeClockClient({ available }: { available: boolean }) {
       <div>
         <h1 className="text-2xl font-bold">My Time Clock</h1>
         <p className="text-sm text-muted-foreground">Clock in and out, take breaks, and track your hours.</p>
+        {loadFailed && (
+          <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 p-3 text-sm">
+            <span>Your clock status and hours are unavailable. No totals will be shown until the response is verified.</span>
+            <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>Try again</Button>
+          </div>
+        )}
       </div>
 
       {/* Punch card */}
@@ -119,13 +131,19 @@ export function MyTimeClockClient({ available }: { available: boolean }) {
         <CardContent className="pt-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              {state === 'IN' && <Badge className="bg-emerald-100 text-emerald-800">Clocked in</Badge>}
-              {state === 'BREAK' && <Badge className="bg-amber-100 text-amber-800">On break</Badge>}
-              {state === 'OUT' && <Badge variant="secondary">Clocked out</Badge>}
-              <span className="text-sm text-muted-foreground">Since {fmt(data?.since ?? null)}</span>
+              {!data ? (
+                <Badge variant="outline">{loading ? 'Checking status…' : 'Status unavailable'}</Badge>
+              ) : state === 'IN' ? (
+                <Badge className="bg-emerald-100 text-emerald-800">Clocked in</Badge>
+              ) : state === 'BREAK' ? (
+                <Badge className="bg-amber-100 text-amber-800">On break</Badge>
+              ) : (
+                <Badge variant="secondary">Clocked out</Badge>
+              )}
+              {data && <span className="text-sm text-muted-foreground">Since {fmt(data.since, timezone)}</span>}
             </div>
             <div className="flex flex-wrap gap-2">
-              {state === 'OUT' ? (
+              {!data ? null : state === 'OUT' ? (
                 <Button onClick={() => void punch('in')} disabled={punching || loading}>
                   {punching ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <LogIn className="mr-1 h-4 w-4" />}
                   Clock in
@@ -162,12 +180,14 @@ export function MyTimeClockClient({ available }: { available: boolean }) {
             </CardHeader>
             <CardContent className="space-y-1">
               {loading && !s ? (
-                <p className="text-sm text-muted-foreground">…</p>
+                <p className="text-sm text-muted-foreground">Loading hours…</p>
+              ) : loadFailed || !s ? (
+                <p className="text-sm text-muted-foreground">Hours unavailable. No totals are shown until the response is verified.</p>
               ) : (
                 <>
-                  <p className="text-3xl font-bold">{hours(s?.totalHours ?? 0)}h</p>
+                  <p className="text-3xl font-bold">{hours(s.totalHours)}h</p>
                   <p className="text-xs text-muted-foreground">
-                    {hours(s?.regularHours ?? 0)}h regular · {hours(s?.overtimeHours ?? 0)}h overtime
+                    {hours(s.regularHours)}h regular · {hours(s.overtimeHours)}h overtime
                   </p>
                 </>
               )}
@@ -183,7 +203,9 @@ export function MyTimeClockClient({ available }: { available: boolean }) {
           <CardDescription>You can view your own records; changes are owner-controlled.</CardDescription>
         </CardHeader>
         <CardContent>
-          {!data?.entries.length ? (
+          {!data ? (
+            <p className="text-sm text-muted-foreground">{loading ? 'Loading shifts…' : 'Shift records unavailable.'}</p>
+          ) : !data.entries.length ? (
             <p className="text-sm text-muted-foreground">No shifts this pay period yet.</p>
           ) : (
             <div className="overflow-x-auto">
@@ -198,9 +220,9 @@ export function MyTimeClockClient({ available }: { available: boolean }) {
                 <tbody>
                   {data.entries.slice(-10).reverse().map((e) => (
                     <tr key={e.id} className="border-b last:border-0">
-                      <td className="py-2">{fmt(e.clockInAt)}</td>
+                      <td className="py-2">{fmt(e.clockInAt, timezone)}</td>
                       <td className="py-2">{e.breakMinutes}</td>
-                      <td className="py-2">{e.clockOutAt ? fmt(e.clockOutAt) : <Badge variant="outline">open</Badge>}</td>
+                      <td className="py-2">{e.clockOutAt ? fmt(e.clockOutAt, timezone) : <Badge variant="outline">open</Badge>}</td>
                     </tr>
                   ))}
                 </tbody>

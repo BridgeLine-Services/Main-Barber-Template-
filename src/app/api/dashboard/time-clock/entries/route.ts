@@ -69,7 +69,7 @@ export async function GET(request: Request) {
       include: {
         barber: { select: { name: true } },
         breaks: { orderBy: { startedAt: 'asc' } },
-        revisions: { orderBy: { createdAt: 'desc' }, take: 1 },
+        revisions: { orderBy: { createdAt: 'desc' } },
       },
       orderBy: { clockInAt: 'desc' },
       take: 500,

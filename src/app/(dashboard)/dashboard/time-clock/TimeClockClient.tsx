@@ -10,6 +10,7 @@
  * hiding this UI is never the only defense.
  */
 import { useCallback, useEffect, useState } from 'react'
+import { DateTime } from 'luxon'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,7 +33,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
-import { fetchDashboardJson } from '@/lib/time-clock-dashboard-data'
+import {
+  barberOptionsResponseSchema,
+  fetchDashboardJson,
+  ownerBoardResponseSchema,
+  ownerEntriesResponseSchema,
+  ownerReportResponseSchema,
+} from '@/lib/time-clock-dashboard-data'
 import { Loader2, Download, Pencil } from 'lucide-react'
 
 interface BoardRow {
@@ -64,7 +71,16 @@ interface EntryRow {
   clockOutAt: string | null
   breakMinutes: number
   notes: string | null
-  revisions: { id: string; field: string; reason: string }[]
+  revisions: {
+    id: string
+    field: string
+    reason: string
+    changedByName: string
+    changedByEmail: string
+    originalValue: string
+    newValue: string
+    createdAt: string
+  }[]
 }
 
 interface EditState {
@@ -76,13 +92,10 @@ interface EditState {
   reason: string
 }
 
-const fmtTime = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '—'
+const fmtTime = (iso: string | null, timezone: string) =>
+  iso ? DateTime.fromISO(iso, { zone: 'utc' }).setZone(timezone).toLocaleString(DateTime.DATETIME_SHORT) : '—'
 const fmtHours = (n: number) => n.toFixed(2)
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-export function TimeClockClient({ enabled }: { enabled: boolean }) {
+export function TimeClockClient({ enabled, timezone }: { enabled: boolean; timezone: string }) {
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)
   const [loadFailures, setLoadFailures] = useState<string[]>([])
@@ -100,43 +113,38 @@ export function TimeClockClient({ enabled }: { enabled: boolean }) {
     setLoading(true)
     const q = new URLSearchParams({ preset, ...(barberFilter !== 'all' && { barberId: barberFilter }) })
     const [boardResult, reportResult, entriesResult, barbersResult] = await Promise.all([
-      enabled ? fetchDashboardJson<{ board: BoardRow[] }>('/api/dashboard/time-clock/status') : Promise.resolve(null),
-      fetchDashboardJson<{ barbers: ReportBarber[]; totals: Record<string, number> }>(`/api/dashboard/time-clock/report?${q}`),
-      fetchDashboardJson<{ entries: EntryRow[] }>(`/api/dashboard/time-clock/entries?${q}`),
-      fetchDashboardJson<{ id: string; name: string }[] | { barbers: { id: string; name: string }[] }>('/api/dashboard/barbers'),
+      enabled ? fetchDashboardJson('/api/dashboard/time-clock/status', ownerBoardResponseSchema) : Promise.resolve(null),
+      fetchDashboardJson(`/api/dashboard/time-clock/report?${q}`, ownerReportResponseSchema),
+      fetchDashboardJson(`/api/dashboard/time-clock/entries?${q}`, ownerEntriesResponseSchema),
+      fetchDashboardJson('/api/dashboard/barbers', barberOptionsResponseSchema),
     ])
 
     const failures: string[] = []
     if (enabled) {
-      if (boardResult?.success && isRecord(boardResult.data) && Array.isArray(boardResult.data.board)) {
-        setBoard(boardResult.data.board as BoardRow[])
+      if (boardResult?.success) {
+        setBoard(boardResult.data.board)
       } else {
         setBoard([])
         failures.push('Live board')
       }
     }
-    if (reportResult.success && isRecord(reportResult.data) && Array.isArray(reportResult.data.barbers) && isRecord(reportResult.data.totals)) {
-      setReport(reportResult.data.barbers as ReportBarber[])
-      setTotals(reportResult.data.totals as Record<string, number>)
+    if (reportResult.success) {
+      setReport(reportResult.data.barbers)
+      setTotals(reportResult.data.totals)
     } else {
       setReport([])
       setTotals({})
       failures.push('Hours and overtime')
     }
-    if (entriesResult.success && isRecord(entriesResult.data) && Array.isArray(entriesResult.data.entries)) {
-      setEntries(entriesResult.data.entries as EntryRow[])
+    if (entriesResult.success) {
+      setEntries(entriesResult.data.entries)
     } else {
       setEntries([])
       failures.push('Time entries')
     }
     if (barbersResult.success) {
       const data = barbersResult.data
-      const options = Array.isArray(data) ? data : isRecord(data) && Array.isArray(data.barbers) ? data.barbers : null
-      if (options) setBarbers(options as { id: string; name: string }[])
-      else {
-        setBarbers([])
-        failures.push('Barber filters')
-      }
+      setBarbers(Array.isArray(data) ? data : data.barbers)
     } else {
       setBarbers([])
       failures.push('Barber filters')
@@ -150,17 +158,12 @@ export function TimeClockClient({ enabled }: { enabled: boolean }) {
   }, [load])
 
   const openEdit = (e: EntryRow) => {
-    // datetime-local needs a local, timezone-adjusted value
-    const toLocal = (iso: string | null) => {
-      if (!iso) return ''
-      const d = new Date(iso)
-      const off = d.getTimezoneOffset()
-      return new Date(d.getTime() - off * 60_000).toISOString().slice(0, 16)
-    }
+    const toBusinessTime = (iso: string | null) =>
+      iso ? DateTime.fromISO(iso, { zone: 'utc' }).setZone(timezone).toFormat("yyyy-MM-dd'T'HH:mm") : ''
     setEdit({
       id: e.id,
-      clockInAt: toLocal(e.clockInAt),
-      clockOutAt: toLocal(e.clockOutAt),
+      clockInAt: toBusinessTime(e.clockInAt),
+      clockOutAt: toBusinessTime(e.clockOutAt),
       breakMinutes: e.breakMinutes,
       notes: e.notes ?? '',
       reason: '',
@@ -169,14 +172,22 @@ export function TimeClockClient({ enabled }: { enabled: boolean }) {
 
   const saveEdit = async () => {
     if (!edit) return
+    const clockIn = DateTime.fromFormat(edit.clockInAt, "yyyy-MM-dd'T'HH:mm", { zone: timezone })
+    const clockOut = edit.clockOutAt
+      ? DateTime.fromFormat(edit.clockOutAt, "yyyy-MM-dd'T'HH:mm", { zone: timezone })
+      : null
+    if (!clockIn.isValid || (clockOut && !clockOut.isValid)) {
+      toast({ title: 'Check the corrected times', description: 'Enter valid times in the shop timezone.', variant: 'destructive' })
+      return
+    }
     setSavingEdit(true)
     try {
       const res = await fetch(`/api/dashboard/time-clock/entries/${edit.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          clockInAt: edit.clockInAt ? new Date(edit.clockInAt).toISOString() : undefined,
-          clockOutAt: edit.clockOutAt ? new Date(edit.clockOutAt).toISOString() : null,
+          clockInAt: clockIn.toUTC().toISO(),
+          clockOutAt: clockOut?.toUTC().toISO() ?? null,
           breakMinutes: edit.breakMinutes,
           notes: edit.notes,
           reason: edit.reason,
@@ -217,7 +228,7 @@ export function TimeClockClient({ enabled }: { enabled: boolean }) {
         <div>
           <h1 className="text-2xl font-bold">Time Clock</h1>
           <p className="text-sm text-muted-foreground">
-            Live board, hours &amp; overtime reports, and payroll-ready export.{' '}
+            Live board, hours &amp; overtime reports, and payroll-ready export. Open shifts stay visible above and are excluded from CSV until closed.{' '}
             {!enabled && <span className="text-amber-700">Feature is currently OFF — records below are history only.</span>}
           </p>
         </div>
@@ -298,7 +309,7 @@ export function TimeClockClient({ enabled }: { enabled: boolean }) {
                     <div>
                       <p className="font-medium">{b.barberName}</p>
                       <p className="text-xs text-muted-foreground">
-                        Since {fmtTime(b.since)} · today {fmtHours(b.todayHours)}h
+                        Since {fmtTime(b.since, timezone)} · today {fmtHours(b.todayHours)}h
                       </p>
                     </div>
                     {stateBadge(b.state)}
@@ -402,12 +413,23 @@ export function TimeClockClient({ enabled }: { enabled: boolean }) {
                   {entries.map((e) => (
                     <tr key={e.id} className="border-b last:border-0">
                       <td className="py-2 font-medium">{e.barber.name}</td>
-                      <td className="py-2">{fmtTime(e.clockInAt)}</td>
+                      <td className="py-2">{fmtTime(e.clockInAt, timezone)}</td>
                       <td className="py-2">{e.breakMinutes}</td>
-                      <td className="py-2">{e.clockOutAt ? fmtTime(e.clockOutAt) : <Badge variant="outline">open</Badge>}</td>
+                      <td className="py-2">{e.clockOutAt ? fmtTime(e.clockOutAt, timezone) : <Badge variant="outline">open</Badge>}</td>
                       <td className="py-2">
-                        {e.revisions?.length ? (
-                          <Badge variant="secondary">{e.revisions.length} change{e.revisions.length > 1 ? 's' : ''}</Badge>
+                        {e.revisions.length ? (
+                          <details className="max-w-xs">
+                            <summary className="cursor-pointer"><Badge variant="secondary">{e.revisions.length} change{e.revisions.length > 1 ? 's' : ''}</Badge></summary>
+                            <ul className="mt-2 space-y-2 text-xs">
+                              {e.revisions.map((revision) => (
+                                <li key={revision.id} className="rounded-md border p-2">
+                                  <p className="font-medium">{revision.field}: {revision.originalValue} → {revision.newValue}</p>
+                                  <p className="text-muted-foreground">{revision.changedByName} · {fmtTime(revision.createdAt, timezone)}</p>
+                                  <p className="text-muted-foreground">Reason: {revision.reason}</p>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}

@@ -20,7 +20,8 @@
  * Postgres RLS; this keeps application reads scoped too).
  */
 import { prisma } from '@/lib/prisma'
-import type { Barber, PayPeriodType, TimeClockSettings } from '@prisma/client'
+import { DateTime } from 'luxon'
+import type { Barber, PayPeriodType, Prisma, TimeClockSettings } from '@prisma/client'
 
 // ─── Settings ──────────────────────────────────────────────────────────────
 
@@ -40,7 +41,10 @@ export function canManageTimeClock(role: string): boolean {
  *  team view). A missing row means the barber's default state. */
 export async function getBarberAccess(businessId: string, barberId: string) {
   const existing = await prisma.barberTimeClockAccess.findUnique({ where: { barberId } })
-  if (existing && existing.businessId === businessId) return existing
+  if (existing) {
+    if (existing.businessId === businessId) return existing
+    return { ...existing, eligible: false, canViewTeamRecords: false }
+  }
   // Default row: eligible=true, canViewTeamRecords=false. Not created
   // eagerly — the owner only creates rows to CHANGE someone's defaults.
   return {
@@ -56,34 +60,19 @@ export async function getBarberAccess(businessId: string, barberId: string) {
 
 // ─── Date ranges (shop timezone) ───────────────────────────────────────────
 
-const dayInTz = (now: Date, tz: string) => {
-  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
-  return fmt.format(now) // YYYY-MM-DD in shop timezone
-}
+const dayInTz = (now: Date, tz: string) =>
+  DateTime.fromJSDate(now, { zone: tz }).toISODate()!
 
-/**
- * UTC instant of LOCAL midnight for the given date in shop tz.
- * DST-safe: derives the shop's UTC offset at `d` from the wall-clock
- * difference, then shifts local midnight by it (a naive
- * `${date}T00:00:00Z` would be UTC midnight, up to a day off for
- * non-UTC shops).
- */
-const startOfDayUtc = (d: Date, tz: string) => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-  }).formatToParts(d)
-  const get = (t: string) => Number(parts.find((p) => p.type === t)!.value)
-  const wall = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'))
-  const offset = wall - d.getTime() // ms the shop is ahead of UTC
-  return new Date(Date.UTC(get('year'), get('month') - 1, get('day')) - offset)
-}
+/** Convert the start of a local calendar day to its UTC instant. */
+const startOfDayUtc = (date: Date, tz: string) =>
+  DateTime.fromJSDate(date, { zone: tz }).startOf('day').toUTC().toJSDate()
+
+const addCalendarDays = (date: Date, days: number, tz: string) =>
+  DateTime.fromJSDate(date, { zone: tz }).plus({ days }).toUTC().toJSDate()
 
 /** Monday-based start of the local week containing `now` (UTC instant). */
 export function startOfWeekUtc(now: Date, tz: string): Date {
-  const monday = startOfDayUtc(now, tz)
-  const dow = monday.getUTCDay() // 0=Sunday
-  return new Date(monday.getTime() - ((dow + 6) % 7) * 24 * 3600 * 1000)
+  return DateTime.fromJSDate(now, { zone: tz }).startOf('week').toUTC().toJSDate()
 }
 
 /**
@@ -96,17 +85,17 @@ export function payPeriodRange(settings: TimeClockSettings, now: Date, tz: strin
   const weekStart = startOfWeekUtc(now, tz)
   const type: PayPeriodType = settings.payPeriodType ?? 'WEEKLY'
   if (type === 'WEEKLY') {
-    return { from: weekStart, to: new Date(weekStart.getTime() + 7 * 24 * 3600 * 1000) }
+    return { from: weekStart, to: addCalendarDays(weekStart, 7, tz) }
   }
-  // BIWEEKLY: anchor to the anchor-date's Monday, then take pairs of weeks.
-  const anchor = new Date(settings.payPeriodAnchorDate)
-  // normalize anchor to its Monday (UTC) — anchor may be any Monday already
-  const anchorDow = anchor.getUTCDay()
-  const anchorMonday = new Date(anchor.getTime() - ((anchorDow + 6) % 7) * 24 * 3600 * 1000)
-  const weekMs = 7 * 24 * 3600 * 1000
-  const weeks = Math.floor((weekStart.getTime() - anchorMonday.getTime()) / weekMs)
-  const periodStart = new Date(anchorMonday.getTime() + (weeks - (weeks % 2)) * weekMs)
-  return { from: periodStart, to: new Date(periodStart.getTime() + 2 * weekMs) }
+  // Persisted anchor dates are calendar dates; compare them as date keys so
+  // a DST week does not shift the biweekly period by an hour.
+  const anchorDate = DateTime.fromJSDate(settings.payPeriodAnchorDate, { zone: 'utc' }).startOf('day')
+  const anchorMonday = anchorDate.minus({ days: anchorDate.weekday - 1 })
+  const currentMonday = DateTime.fromJSDate(now, { zone: tz }).startOf('day').minus({ days: DateTime.fromJSDate(now, { zone: tz }).weekday - 1 })
+  const weeks = Math.floor(currentMonday.diff(anchorMonday, 'days').days / 7)
+  const periodStart = anchorMonday.plus({ days: Math.floor(weeks / 2) * 14 })
+  const from = DateTime.fromISO(periodStart.toISODate()!, { zone: tz }).startOf('day').toUTC().toJSDate()
+  return { from, to: addCalendarDays(from, 14, tz) }
 }
 
 /** today | week | payperiod ranges for dashboard + barber self-view. */
@@ -118,11 +107,11 @@ export function timeClockRange(
 ): { from: Date; to: Date } {
   if (preset === 'today') {
     const from = startOfDayUtc(now, tz)
-    return { from, to: new Date(from.getTime() + 24 * 3600 * 1000) }
+    return { from, to: addCalendarDays(from, 1, tz) }
   }
   if (preset === 'week') {
     const from = startOfWeekUtc(now, tz)
-    return { from, to: new Date(from.getTime() + 7 * 24 * 3600 * 1000) }
+    return { from, to: addCalendarDays(from, 7, tz) }
   }
   if (preset === 'payperiod') return payPeriodRange(settings, now, tz)
   throw new Error('preset must be today | week | payperiod')
@@ -140,18 +129,33 @@ export interface EntryLike {
  *  Open entries count up to `now` (missing clock-out handling: the shift
  *  keeps accruing until the owner corrects it or the barber clocks out). */
 export function entryHours(entry: EntryLike, now: Date): number {
-  const end = entry.clockOutAt && entry.clockOutAt > entry.clockInAt ? entry.clockOutAt : now
-  const spanMinutes = Math.max(0, (end.getTime() - entry.clockInAt.getTime()) / 60_000)
-  // breakMinutes only ever accumulates from CLOSED breaks — safe to deduct
-  // for open shifts too (a running break is not yet in the sum).
-  const breaks = Math.max(0, entry.breakMinutes)
-  return Math.max(0, (spanMinutes - breaks) / 60)
+  const clockIn = entry.clockInAt?.getTime()
+  const clockOut = entry.clockOutAt?.getTime()
+  const current = now.getTime()
+  if (!Number.isFinite(clockIn) || !Number.isFinite(current) || clockIn > current) {
+    throw new RangeError('Time entry has an invalid or future clock-in timestamp.')
+  }
+  if (entry.clockOutAt && (!Number.isFinite(clockOut) || clockOut! < clockIn || clockOut! > current)) {
+    throw new RangeError('Time entry has an invalid clock-out timestamp.')
+  }
+  if (!Number.isInteger(entry.breakMinutes) || entry.breakMinutes < 0) {
+    throw new RangeError('Time entry has invalid break minutes.')
+  }
+  const end = entry.clockOutAt ?? now
+  const spanMinutes = (end.getTime() - clockIn) / 60_000
+  if (entry.breakMinutes > spanMinutes) {
+    throw new RangeError('Recorded break time exceeds the shift duration.')
+  }
+  return (spanMinutes - entry.breakMinutes) / 60
 }
 
 /** Daily overtime split for one day's total hours (pure).
  *  threshold 0 = daily OT disabled → everything regular. */
 export function dailyOvertimeSplit(hours: number, dailyThreshold: number): { regular: number; overtime: number } {
-  if (!dailyThreshold || dailyThreshold <= 0) return { regular: hours, overtime: 0 }
+  if (!Number.isFinite(hours) || hours < 0 || !Number.isFinite(dailyThreshold) || dailyThreshold < 0) {
+    throw new RangeError('Hours and daily overtime threshold must be finite, non-negative numbers.')
+  }
+  if (dailyThreshold === 0) return { regular: hours, overtime: 0 }
   const overtime = Math.max(0, hours - dailyThreshold)
   return { regular: hours - overtime, overtime }
 }
@@ -167,6 +171,9 @@ export function overtimeTotals(
   dailyThreshold: number,
   weeklyThreshold: number
 ): { regular: number; dailyOvertime: number; weeklyOvertime: number; overtime: number; total: number } {
+  if (!Array.isArray(dayHours) || dayHours.some((hours) => !Number.isFinite(hours) || hours < 0) || !Number.isFinite(weeklyThreshold) || weeklyThreshold < 0) {
+    throw new RangeError('Daily hours and weekly overtime threshold must be finite, non-negative numbers.')
+  }
   let regular = 0
   let dailyOvertime = 0
   for (const h of dayHours) {
@@ -283,7 +290,7 @@ export interface CsvEntry extends ReportEntry {
  * uses the DAILY rule only (weekly OT is reported in the dashboard
  * aggregates). Times are ISO-8601 UTC.
  */
-export function timeClockCsv(entries: CsvEntry[], settings: TimeClockSettings): string {
+export function timeClockCsv(entries: CsvEntry[], settings: TimeClockSettings, tz = 'UTC'): string {
   const lines = [TIME_CLOCK_CSV_HEADER]
   for (const e of entries) {
     if (!e.clockOutAt) continue
@@ -295,7 +302,7 @@ export function timeClockCsv(entries: CsvEntry[], settings: TimeClockSettings): 
     lines.push(
       [
         csvCell(e.barberName),
-        csvCell(dayInTz(e.clockInAt, 'UTC')),
+        csvCell(dayInTz(e.clockInAt, tz)),
         e.clockInAt.toISOString(),
         breakStart,
         breakEnd,
@@ -327,8 +334,19 @@ export class TimeClockError extends Error {
   }
 }
 
-async function requireOpenEntry(businessId: string, barberId: string) {
-  const entry = await prisma.timeClockEntry.findFirst({
+async function withBarberClockLock<T>(
+  businessId: string,
+  barberId: string,
+  action: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId}), hashtext(${barberId}))`
+    return action(tx)
+  })
+}
+
+async function requireOpenEntry(tx: Prisma.TransactionClient, businessId: string, barberId: string) {
+  const entry = await tx.timeClockEntry.findFirst({
     where: { businessId, barberId, clockOutAt: null },
     orderBy: { clockInAt: 'desc' },
   })
@@ -336,62 +354,72 @@ async function requireOpenEntry(businessId: string, barberId: string) {
   return entry
 }
 
-/** Clock in. Master switch + eligibility enforced server-side; one open
- *  shift per barber (duplicate clock-in prevention). */
+/** Clock in. The transaction-scoped advisory lock serializes concurrent
+ * requests for one barber before checking for an existing open shift. */
 export async function clockIn(businessId: string, barberId: string, at: Date) {
+  if (!Number.isFinite(at.getTime())) throw new TimeClockError('INVALID_TIME', 'Clock-in time is invalid.')
   const settings = await getTimeClockSettings(businessId)
   if (!settings.enabled) throw new TimeClockError('TIME_CLOCK_DISABLED', 'Time clock is off.')
-  const access = await getBarberAccess(businessId, barberId)
-  if (!access.eligible) throw new TimeClockError('BARBER_NOT_ELIGIBLE', 'Not authorized for the time clock.')
-  const open = await prisma.timeClockEntry.findFirst({ where: { businessId, barberId, clockOutAt: null } })
-  if (open) throw new TimeClockError('ALREADY_CLOCKED_IN', 'Already clocked in.')
-  return prisma.timeClockEntry.create({ data: { businessId, barberId, clockInAt: at } })
+  const [access, barber] = await Promise.all([
+    getBarberAccess(businessId, barberId),
+    prisma.barber.findFirst({ where: { id: barberId, businessId, isActive: true }, select: { id: true } }),
+  ])
+  if (!access.eligible || !barber) throw new TimeClockError('BARBER_NOT_ELIGIBLE', 'Not authorized for the time clock.')
+  return withBarberClockLock(businessId, barberId, async (tx) => {
+    const open = await tx.timeClockEntry.findFirst({ where: { businessId, barberId, clockOutAt: null } })
+    if (open) throw new TimeClockError('ALREADY_CLOCKED_IN', 'Already clocked in.')
+    return tx.timeClockEntry.create({ data: { businessId, barberId, clockInAt: at } })
+  })
 }
 
-/** Clock out. Auto-closes a running break (minutes counted) so a forgotten
- *  break can never leave a stuck open state. */
+/** Clock out and close any running break in one serialized transaction. */
 export async function clockOut(businessId: string, barberId: string, at: Date) {
+  if (!Number.isFinite(at.getTime())) throw new TimeClockError('INVALID_TIME', 'Clock-out time is invalid.')
   const settings = await getTimeClockSettings(businessId)
   if (!settings.enabled) throw new TimeClockError('TIME_CLOCK_DISABLED', 'Time clock is off.')
-  const entry = await requireOpenEntry(businessId, barberId)
-  return prisma.$transaction(async (tx) => {
+  return withBarberClockLock(businessId, barberId, async (tx) => {
+    const entry = await requireOpenEntry(tx, businessId, barberId)
+    if (at < entry.clockInAt) throw new TimeClockError('INVALID_TIME', 'Clock-out cannot be before clock-in.')
     const openBreak = await tx.timeClockBreak.findFirst({ where: { entryId: entry.id, endedAt: null } })
     let breakMinutes = entry.breakMinutes
     if (openBreak) {
-      const ended = at > openBreak.startedAt ? at : openBreak.startedAt
-      await tx.timeClockBreak.update({ where: { id: openBreak.id }, data: { endedAt: ended } })
-      breakMinutes += Math.max(0, (ended.getTime() - openBreak.startedAt.getTime()) / 60_000)
+      if (at < openBreak.startedAt) throw new TimeClockError('INVALID_TIME', 'Clock-out cannot be before the active break started.')
+      await tx.timeClockBreak.update({ where: { id: openBreak.id }, data: { endedAt: at } })
+      breakMinutes += (at.getTime() - openBreak.startedAt.getTime()) / 60_000
     }
-    const clockOutAt = at >= entry.clockInAt ? at : entry.clockInAt
     return tx.timeClockEntry.update({
       where: { id: entry.id },
-      data: { clockOutAt, breakMinutes: Math.round(breakMinutes) },
+      data: { clockOutAt: at, breakMinutes: Math.round(breakMinutes) },
     })
   })
 }
 
-/** Start a break — at most one open break per shift (app check + partial
- *  unique index backstop). */
+/** Start one break at a time; the barber lock prevents simultaneous starts. */
 export async function startBreak(businessId: string, barberId: string, at: Date) {
+  if (!Number.isFinite(at.getTime())) throw new TimeClockError('INVALID_TIME', 'Break start time is invalid.')
   const settings = await getTimeClockSettings(businessId)
   if (!settings.enabled) throw new TimeClockError('TIME_CLOCK_DISABLED', 'Time clock is off.')
-  const entry = await requireOpenEntry(businessId, barberId)
-  const open = await prisma.timeClockBreak.findFirst({ where: { entryId: entry.id, endedAt: null } })
-  if (open) throw new TimeClockError('BREAK_ALREADY_ACTIVE', 'A break is already running.')
-  return prisma.timeClockBreak.create({ data: { businessId, entryId: entry.id, startedAt: at } })
+  return withBarberClockLock(businessId, barberId, async (tx) => {
+    const entry = await requireOpenEntry(tx, businessId, barberId)
+    if (at < entry.clockInAt) throw new TimeClockError('INVALID_TIME', 'A break cannot start before clock-in.')
+    const open = await tx.timeClockBreak.findFirst({ where: { entryId: entry.id, endedAt: null } })
+    if (open) throw new TimeClockError('BREAK_ALREADY_ACTIVE', 'A break is already running.')
+    return tx.timeClockBreak.create({ data: { businessId, entryId: entry.id, startedAt: at } })
+  })
 }
 
-/** End the running break and fold its minutes into the shift. */
+/** End the running break and fold its whole-minute duration into the shift. */
 export async function endBreak(businessId: string, barberId: string, at: Date) {
+  if (!Number.isFinite(at.getTime())) throw new TimeClockError('INVALID_TIME', 'Break end time is invalid.')
   const settings = await getTimeClockSettings(businessId)
   if (!settings.enabled) throw new TimeClockError('TIME_CLOCK_DISABLED', 'Time clock is off.')
-  const entry = await requireOpenEntry(businessId, barberId)
-  const open = await prisma.timeClockBreak.findFirst({ where: { entryId: entry.id, endedAt: null } })
-  if (!open) throw new TimeClockError('NO_ACTIVE_BREAK', 'No break is running.')
-  const ended = at > open.startedAt ? at : open.startedAt
-  const minutes = Math.max(0, (ended.getTime() - open.startedAt.getTime()) / 60_000)
-  return prisma.$transaction(async (tx) => {
-    await tx.timeClockBreak.update({ where: { id: open.id }, data: { endedAt: ended } })
+  return withBarberClockLock(businessId, barberId, async (tx) => {
+    const entry = await requireOpenEntry(tx, businessId, barberId)
+    const open = await tx.timeClockBreak.findFirst({ where: { entryId: entry.id, endedAt: null } })
+    if (!open) throw new TimeClockError('NO_ACTIVE_BREAK', 'No break is running.')
+    if (at < open.startedAt) throw new TimeClockError('INVALID_TIME', 'Break end cannot be before break start.')
+    const minutes = (at.getTime() - open.startedAt.getTime()) / 60_000
+    await tx.timeClockBreak.update({ where: { id: open.id }, data: { endedAt: at } })
     return tx.timeClockEntry.update({
       where: { id: entry.id },
       data: { breakMinutes: { increment: Math.round(minutes) } },
@@ -422,7 +450,7 @@ const EDITABLE_FIELDS = ['clockInAt', 'clockOutAt', 'breakMinutes', 'notes'] as 
  */
 export async function correctTimeEntry(input: CorrectionInput) {
   const reason = input.reason?.trim()
-  if (!reason) throw new TimeClockError('INVALID_TIME', 'A correction reason is required.')
+  if (!reason || reason.length > 1000) throw new TimeClockError('INVALID_TIME', 'A correction reason between 1 and 1000 characters is required.')
   const entry = await prisma.timeClockEntry.findUnique({ where: { id: input.entryId } })
   if (!entry || entry.businessId !== input.businessId) {
     throw new TimeClockError('INVALID_TIME', 'Entry not found.')
@@ -446,15 +474,16 @@ export async function correctTimeEntry(input: CorrectionInput) {
     if (incoming === undefined) continue // field not being edited
     if (field === 'breakMinutes') {
       const n = Number(incoming)
-      if (!Number.isFinite(n) || n < 0) throw new TimeClockError('INVALID_TIME', 'breakMinutes must be ≥ 0.')
-      if (Math.round(n * 100) !== Math.round((current as number) * 100)) {
-        updates[field] = Math.round(n)
-        revisions.push({ field, originalValue: String(current), newValue: String(Math.round(n)) })
+      if (!Number.isInteger(n) || n < 0) throw new TimeClockError('INVALID_TIME', 'Break minutes must be a non-negative whole number.')
+      if (n !== current) {
+        updates[field] = n
+        revisions.push({ field, originalValue: String(current), newValue: String(n) })
       }
       continue
     }
     if (field === 'notes') {
       const next = incoming === null ? null : String(incoming)
+      if (next && next.length > 5000) throw new TimeClockError('INVALID_TIME', 'Notes cannot exceed 5000 characters.')
       if ((next ?? null) !== ((current as string | null) ?? null)) {
         updates[field] = next
         revisions.push({ field, originalValue: String(current ?? ''), newValue: String(next ?? '') })
@@ -475,8 +504,15 @@ export async function correctTimeEntry(input: CorrectionInput) {
   // final consistency: clockOut (when set) must follow clockIn
   const finalIn = (updates.clockInAt as Date | undefined) ?? entry.clockInAt
   const finalOut = (updates.clockOutAt as Date | null | undefined) !== undefined ? (updates.clockOutAt as Date | null) : entry.clockOutAt
-  if (finalOut && finalOut < finalIn) {
-    throw new TimeClockError('INVALID_TIME', 'Clock-out must not be before clock-in.')
+  if (!Number.isFinite(finalIn.getTime()) || finalIn > new Date()) {
+    throw new TimeClockError('INVALID_TIME', 'Clock-in must be a valid time that is not in the future.')
+  }
+  if (finalOut && (!Number.isFinite(finalOut.getTime()) || finalOut > new Date() || finalOut < finalIn)) {
+    throw new TimeClockError('INVALID_TIME', 'Clock-out must be valid, not in the future, and not before clock-in.')
+  }
+  const finalBreakMinutes = (updates.breakMinutes as number | undefined) ?? entry.breakMinutes
+  if (finalOut && finalBreakMinutes > (finalOut.getTime() - finalIn.getTime()) / 60_000) {
+    throw new TimeClockError('INVALID_TIME', 'Break minutes cannot exceed the corrected shift duration.')
   }
 
   if (!revisions.length) return { entry, revisions: [] as PrismaRevision[] }
@@ -520,7 +556,7 @@ export interface BarberClockState {
 /** Live board: every barber's current clock state + today's hours. */
 export async function buildStatusBoard(businessId: string, tz: string, now: Date): Promise<BarberClockState[]> {
   const today = startOfDayUtc(now, tz)
-  const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000)
+  const tomorrow = addCalendarDays(today, 1, tz)
   const barbers = await prisma.barber.findMany({
     where: { businessId, isActive: true },
     orderBy: { name: 'asc' },

@@ -96,6 +96,7 @@ export async function GET() {
 
     return NextResponse.json({
       available: true,
+      timezone: tz,
       state: open ? (openBreak ? 'BREAK' : 'IN') : 'OUT',
       since: open ? (openBreak ? openBreak.startedAt.toISOString() : open.clockInAt.toISOString()) : null,
       todayBreakMinutes: open?.breakMinutes ?? 0,
