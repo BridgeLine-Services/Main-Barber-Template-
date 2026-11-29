@@ -10,9 +10,12 @@
  * the effective numbers — finalized data is never silently modified.
  */
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 import { handleApiError } from '@/lib/api-errors'
 import { requireOwner, logAudit, toAuditJson } from '@/lib/auth-helpers'
 import { setPayrollReportStatus, getPayrollReport, PayrollError } from '@/lib/payroll'
+
+const statusSchema = z.object({ status: z.enum(['REVIEWED', 'EXPORTED', 'FINALIZED']) }).strict()
 
 export async function POST(
   request: Request,
@@ -24,14 +27,11 @@ export async function POST(
     const { id } = await params
     const businessId = auth.user.businessId!
 
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-    const target = body.status
-    if (target !== 'REVIEWED' && target !== 'EXPORTED' && target !== 'FINALIZED') {
-      return NextResponse.json(
-        { error: 'status must be REVIEWED | EXPORTED | FINALIZED' },
-        { status: 400 }
-      )
+    const parsedBody = statusSchema.safeParse(await request.json().catch(() => null))
+    if (!parsedBody.success) {
+      return NextResponse.json({ error: 'status must be REVIEWED | EXPORTED | FINALIZED' }, { status: 400 })
     }
+    const target = parsedBody.data.status
 
     try {
       const before = await getPayrollReport(businessId, id) // tenant check

@@ -299,6 +299,15 @@ async function main() {
       'INVALID_PERIOD', 'absurd (>400 day) custom range rejected'
     )
 
+    await expectCode(
+      () => createPayrollReport(business.id, { from: at('invalid'), to: at('2026-10-01T00:00:00Z'), createdByUserId: owner.id }),
+      'INVALID_PERIOD', 'invalid custom range timestamp rejected'
+    )
+    await expectCode(
+      () => createPayrollReport(business.id, { from: at('2026-10-01T00:00:00Z'), createdByUserId: owner.id }),
+      'INVALID_PERIOD', 'incomplete custom range rejected instead of silently using current period'
+    )
+
     // tenant isolation at read
     await expectCode(() => getPayrollReport(otherBiz.id, reportId!), 'NOT_FOUND', "another shop cannot read this shop's report")
   }
@@ -347,6 +356,14 @@ async function main() {
     await expectCode(
       () => addPayrollAdjustment(business.id, reportId!, { barberId: barber.id, amount: 0, reason: 'x', createdByUserId: owner.id }),
       'INVALID_ADJUSTMENT', 'zero adjustment rejected'
+    )
+    await expectCode(
+      () => addPayrollAdjustment(business.id, reportId!, { barberId: barber.id, amount: 1.239, reason: 'x', createdByUserId: owner.id }),
+      'INVALID_ADJUSTMENT', 'fractional-cent adjustment rejected'
+    )
+    await expectCode(
+      () => addPayrollAdjustment(business.id, reportId!, { barberId: barber.id, amount: 1_000_000.01, reason: 'x', createdByUserId: owner.id }),
+      'INVALID_ADJUSTMENT', 'unreasonably large adjustment rejected'
     )
     await expectCode(
       () => addPayrollAdjustment(business.id, reportId!, { barberId: barber.id, amount: 5, reason: '   ', createdByUserId: owner.id }),

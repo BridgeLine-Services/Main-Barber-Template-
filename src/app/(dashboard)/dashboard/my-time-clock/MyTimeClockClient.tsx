@@ -21,6 +21,7 @@ interface MyData {
   timezone: string
   state: 'IN' | 'BREAK' | 'OUT'
   since: string | null
+  todayBreakMinutes: number
   summary: {
     preset: string
     from: string
@@ -140,7 +141,18 @@ export function MyTimeClockClient({ available }: { available: boolean }) {
               ) : (
                 <Badge variant="secondary">Clocked out</Badge>
               )}
-              {data && <span className="text-sm text-muted-foreground">Since {fmt(data.since, timezone)}</span>}
+              {data && (
+                <div className="space-y-0.5">
+                  <p className="text-sm text-muted-foreground">
+                    {state === 'BREAK' ? 'Break started' : state === 'IN' ? 'Shift started' : 'Last status'}: {fmt(data.since, timezone)}
+                  </p>
+                  {state !== 'OUT' && (
+                    <p className="text-xs text-muted-foreground" aria-live="polite">
+                      Unpaid break today: {data.todayBreakMinutes} min
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               {!data ? null : state === 'OUT' ? (

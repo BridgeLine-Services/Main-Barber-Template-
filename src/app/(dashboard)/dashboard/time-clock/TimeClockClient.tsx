@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { Switch } from '@/components/ui/switch'
 import {
   Dialog,
   DialogContent,
@@ -108,6 +107,7 @@ export function TimeClockClient({ enabled, timezone }: { enabled: boolean; timez
   const [preset, setPreset] = useState('payperiod')
   const [edit, setEdit] = useState<EditState | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -150,11 +150,14 @@ export function TimeClockClient({ enabled, timezone }: { enabled: boolean; timez
       failures.push('Barber filters')
     }
     setLoadFailures(failures)
+    setLastUpdated(new Date())
     setLoading(false)
   }, [enabled, preset, barberFilter])
 
   useEffect(() => {
     void load()
+    const interval = window.setInterval(() => void load(), 30_000)
+    return () => window.clearInterval(interval)
   }, [load])
 
   const openEdit = (e: EntryRow) => {
@@ -229,6 +232,7 @@ export function TimeClockClient({ enabled, timezone }: { enabled: boolean; timez
           <h1 className="text-2xl font-bold">Time Clock</h1>
           <p className="text-sm text-muted-foreground">
             Live board, hours &amp; overtime reports, and payroll-ready export. Open shifts stay visible above and are excluded from CSV until closed.{' '}
+            <span aria-live="polite">{lastUpdated ? `Updated ${DateTime.fromJSDate(lastUpdated).toLocaleString(DateTime.TIME_SIMPLE)} · refreshes every 30 seconds.` : 'Refreshing every 30 seconds.'}</span>{' '}
             {!enabled && <span className="text-amber-700">Feature is currently OFF — records below are history only.</span>}
           </p>
         </div>
