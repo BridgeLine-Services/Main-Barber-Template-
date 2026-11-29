@@ -1,12 +1,12 @@
 /**
  * Membership cancellation.
- *   POST /api/dashboard/memberships/[id]/cancel — staff cancels a membership for a customer.
+ *   POST /api/dashboard/memberships/[id]/cancel — owner/admin cancels a membership.
  *
  * PENDING memberships end immediately; ACTIVE memberships keep benefits until
  * period end (auto-renew off). Tenant-scoped by session business.
  */
 import { NextResponse } from 'next/server'
-import { requireStaff } from '@/lib/auth-helpers'
+import { requireBusinessAdmin } from '@/lib/auth-helpers'
 import { handleApiError } from '@/lib/api-errors'
 import { cancelMembership } from '@/lib/memberships'
 import { z } from 'zod'
@@ -16,7 +16,7 @@ const bodySchema = z.object({ reason: z.string().trim().max(500).nullable().opti
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
-    const auth = await requireStaff()
+    const auth = await requireBusinessAdmin()
     if (!auth.success) return auth.response
     const user = auth.user
     if (!user.businessId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
