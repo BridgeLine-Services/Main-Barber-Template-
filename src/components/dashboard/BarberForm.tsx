@@ -19,6 +19,12 @@ interface BarberFormProps {
     photo?: string | null
     isActive?: boolean
     email?: string | null
+    // Stored as plain columns, so these arrive as strings; the form narrows them to the
+    // approved values and falls back to the commission default for anything unrecognised.
+    compensationModel?: string | null
+    hourlyRate?: number | null
+    boothRentAmount?: number | null
+    boothRentPeriod?: string | null
   } | null
   isOpen: boolean
   onClose: () => void
@@ -67,6 +73,20 @@ export function BarberForm({ barber, isOpen, onClose, onSave }: BarberFormProps)
   const [email, setEmail] = useState(barber?.email || '')
   const [password, setPassword] = useState('')
   const [isActive, setIsActive] = useState(barber?.isActive ?? true)
+  const [compensationModel, setCompensationModel] = useState<'COMMISSION' | 'HOURLY' | 'BOOTH_RENTAL' | 'HYBRID'>(
+    barber?.compensationModel === 'HOURLY' ||
+      barber?.compensationModel === 'BOOTH_RENTAL' ||
+      barber?.compensationModel === 'HYBRID'
+      ? barber.compensationModel
+      : 'COMMISSION',
+  )
+  const [hourlyRate, setHourlyRate] = useState(barber?.hourlyRate != null ? String(barber.hourlyRate) : '')
+  const [boothRentAmount, setBoothRentAmount] = useState(
+    barber?.boothRentAmount != null ? String(barber.boothRentAmount) : '',
+  )
+  const [boothRentPeriod, setBoothRentPeriod] = useState<'WEEKLY' | 'MONTHLY'>(
+    barber?.boothRentPeriod === 'MONTHLY' ? 'MONTHLY' : 'WEEKLY',
+  )
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -89,6 +109,14 @@ export function BarberForm({ barber, isOpen, onClose, onSave }: BarberFormProps)
       return
     }
 
+    const compensationPayload = {
+      compensationModel,
+      hourlyRate: hourlyRate.trim() === '' ? null : Number(hourlyRate),
+      boothRentAmount: boothRentAmount.trim() === '' ? null : Number(boothRentAmount),
+      boothRentPeriod:
+        compensationModel === 'BOOTH_RENTAL' || compensationModel === 'HYBRID' ? boothRentPeriod : null,
+    }
+
     setLoading(true)
 
     try {
@@ -103,6 +131,7 @@ export function BarberForm({ barber, isOpen, onClose, onSave }: BarberFormProps)
             bio: bio.trim() || null,
             photo: photo.trim() || null,
             isActive,
+            ...compensationPayload,
           }),
         })
 
@@ -122,6 +151,7 @@ export function BarberForm({ barber, isOpen, onClose, onSave }: BarberFormProps)
             photo: photo.trim() || null,
             email: email.trim(),
             password,
+            ...compensationPayload,
           }),
         })
 
@@ -193,6 +223,95 @@ export function BarberForm({ barber, isOpen, onClose, onSave }: BarberFormProps)
               placeholder="e.g. 8 — leave empty if unknown"
               className="bg-card border-border text-xs focus:border-ring"
             />
+          </div>
+
+          <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+            <div className="space-y-1">
+              <Label htmlFor="compensation-model" className="text-xs text-foreground/85">
+                How this barber is paid
+              </Label>
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                This decides what payroll works out for each pay period. Changing it affects future
+                payroll only. Reports you have already finalised are not recalculated.
+              </p>
+            </div>
+            <select
+              id="compensation-model"
+              value={compensationModel}
+              onChange={(event) =>
+                setCompensationModel(event.target.value as 'COMMISSION' | 'HOURLY' | 'BOOTH_RENTAL' | 'HYBRID')
+              }
+              aria-describedby="compensation-model-help"
+              className="w-full rounded-md border border-border bg-card px-3 py-2 text-xs text-foreground focus:border-ring focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="COMMISSION">Commission — a share of what they bring in</option>
+              <option value="HOURLY">Hourly — paid for the hours they clock in</option>
+              <option value="BOOTH_RENTAL">Booth rental — they pay you rent for the chair</option>
+              <option value="HYBRID">Hybrid — rent or hourly, plus commission</option>
+            </select>
+            <p id="compensation-model-help" className="text-[11px] leading-snug text-muted-foreground">
+              {compensationModel === 'COMMISSION' &&
+                'Their pay is a percentage of the services they performed, using the commission rules in Settings.'}
+              {compensationModel === 'HOURLY' &&
+                'Their pay is the hours they clocked in, multiplied by the hourly rate you enter below.'}
+              {compensationModel === 'BOOTH_RENTAL' &&
+                'They keep their service takings and pay you rent for the chair. If rent is more than they took, payroll shows what they owe you.'}
+              {compensationModel === 'HYBRID' &&
+                'They pay rent or are paid hourly, and also earn commission. Enter one base amount, not both.'}
+            </p>
+
+            {(compensationModel === 'HOURLY' || compensationModel === 'HYBRID') && (
+              <div className="space-y-1.5">
+                <Label htmlFor="hourly-rate" className="text-xs text-foreground/85">
+                  Hourly rate
+                </Label>
+                <Input
+                  id="hourly-rate"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={hourlyRate}
+                  onChange={(event) => setHourlyRate(event.target.value)}
+                  placeholder="e.g. 22.50"
+                  className="bg-card border-border text-xs focus:border-ring"
+                />
+                <p className="text-[11px] text-muted-foreground">In dollars per hour, before tax.</p>
+              </div>
+            )}
+
+            {(compensationModel === 'BOOTH_RENTAL' || compensationModel === 'HYBRID') && (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="booth-rent" className="text-xs text-foreground/85">
+                    Chair rent
+                  </Label>
+                  <Input
+                    id="booth-rent"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={boothRentAmount}
+                    onChange={(event) => setBoothRentAmount(event.target.value)}
+                    placeholder="e.g. 250.00"
+                    className="bg-card border-border text-xs focus:border-ring"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="booth-rent-period" className="text-xs text-foreground/85">
+                    Rent is charged
+                  </Label>
+                  <select
+                    id="booth-rent-period"
+                    value={boothRentPeriod}
+                    onChange={(event) => setBoothRentPeriod(event.target.value as 'WEEKLY' | 'MONTHLY')}
+                    className="w-full rounded-md border border-border bg-card px-3 py-2 text-xs text-foreground focus:border-ring focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="WEEKLY">Every week</option>
+                    <option value="MONTHLY">Every month</option>
+                  </select>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="space-y-1.5">
