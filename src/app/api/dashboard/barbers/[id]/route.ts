@@ -5,6 +5,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { updateBarberSchema } from '@/lib/validation'
+import { normalizeCompensationConfig } from '@/lib/pay/compensation-config'
 import { handleApiError, validationError } from '@/lib/api-errors'
 import { logAudit } from '@/lib/auth-helpers'
 import { getClientIP } from '@/lib/rate-limit'
@@ -49,7 +50,29 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
         { status: 400 }
       )
     }
-    const { name, specialty, bio, photo, isActive, order, serviceIds, yearsExperience } = parseResult.data
+    const {
+      name, specialty, bio, photo, isActive, order, serviceIds, yearsExperience,
+      compensationModel, hourlyRate, boothRentAmount, boothRentPeriod,
+    } = parseResult.data
+    // A pay change is only applied when the request actually carries one, so an edit that
+    // touches a name or a photo cannot silently reset a barber's compensation to commission.
+    const compensationProvided =
+      compensationModel !== undefined ||
+      hourlyRate !== undefined ||
+      boothRentAmount !== undefined ||
+      boothRentPeriod !== undefined
+    const compensation = compensationProvided
+      ? normalizeCompensationConfig({
+          model: compensationModel ?? existing.compensationModel,
+          hourlyRate: hourlyRate !== undefined ? hourlyRate : existing.hourlyRate,
+          boothRentAmount: boothRentAmount !== undefined ? boothRentAmount : existing.boothRentAmount,
+          boothRentPeriod: boothRentPeriod !== undefined ? boothRentPeriod : existing.boothRentPeriod,
+        })
+      : null
+    if (compensation && compensation.ok === false) {
+      const { field, message } = compensation
+      return NextResponse.json({ error: message, details: { [field]: message } }, { status: 400 })
+    }
     // Tenant isolation: linked services must belong to THIS business
     if (serviceIds?.length) {
       const owned = await prisma.service.count({
@@ -81,6 +104,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
         ...(photo !== undefined && { photo }),
         ...(isActive !== undefined && { isActive }),
         ...(order !== undefined && { order }),
+        ...(compensation?.ok ? compensation.value : {}),
       },
       include: { services: { include: { service: true } } },
     })
