@@ -83,3 +83,31 @@ visibility without changing the repository-wide compiler settings. The normal ty
 and the strict staged check both pass with this addition (`npm run typecheck`, exit 0).
 The organization and payments directories are still not claimed as fully strict; the
 historical 26-error measurement above remains the reason to expand them incrementally.
+
+## Gate expanded to organization, payments and pay (2026-11-29)
+
+The measured tranche above was taken. `src/lib/organization/**`, `src/lib/payments/**` and
+`src/lib/pay/**` are now inside `tsconfig.strict.json`, and the 25 errors it exposed were
+fixed rather than suppressed:
+
+- `platform-reliability/support-sources.ts` (9): the three lookup tables were typed
+  `Record<string, string>`, which made every known key optional and every unknown key
+  acceptable. They are now their own literal types with `satisfies` for shape checking, so a
+  known key is a known value. The status sentence lookup goes through one helper that answers
+  an unknown status with the "could not check" sentence, never with a healthy one.
+- `organization/location-service.ts` (8): every refusal built its message from `reasons[0]`
+  with no fallback, so a missing reason would have sent the word "undefined" to an owner.
+  One `firstReason(reasons, fallback)` helper now supplies a plain sentence instead.
+- `organization/franchise-view.ts` (4): an empty template list threw inside `reduce`, and the
+  "from" price was formatted from a value that might not exist. The seed is explicit and the
+  price is only claimed when there is one.
+- `organization/invitation-delivery.ts` and `report-delivery.ts` (2): a missing retry-delay
+  entry produced an invalid retry date; the schedule's final value is used instead.
+- `organization/scheduled-report.ts` (1): the notification recipient is guaranteed non-empty
+  by the guard above it, and the type now says so.
+- `twilio.ts` (1): a thrown value is narrowed with `instanceof Error` before its message is
+  read.
+
+Not claimed: the repository-wide `strict` setting is still off, and `src/app/**` and most
+components remain outside the gate. Those are the next tranche, and they are measured before
+being added, as this one was.

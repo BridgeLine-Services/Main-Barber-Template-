@@ -24,7 +24,7 @@ export interface SupportSource {
 /** The sentence used whenever an answer could not be obtained. Never softened. */
 export const UNCHECKED_SENTENCE = 'Could not check this information.'
 
-export const SUPPORT_SOURCES: Record<string, SupportSource> = {
+export const SUPPORT_SOURCES = {
   node: {
     id: 'node',
     label: 'Node.js official release schedule',
@@ -73,13 +73,15 @@ export const SUPPORT_SOURCES: Record<string, SupportSource> = {
     url: 'https://github.com/advisories',
     answers: 'Published security advisories for installed packages, with severity.',
   },
-}
+} satisfies Record<string, SupportSource>
 
 /** Falls back to the npm registry, which can answer a version question for any package. */
+const SOURCE_BY_KEY: Record<string, SupportSource> = SUPPORT_SOURCES
+
 export function sourceFor(component: string): SupportSource {
   const key = String(component ?? '').trim().toLowerCase()
   if (key === 'nodejs' || key === 'node') return SUPPORT_SOURCES.node
-  if (key in SUPPORT_SOURCES) return SUPPORT_SOURCES[key]
+  if (key in SUPPORT_SOURCES) return SOURCE_BY_KEY[key] ?? SUPPORT_SOURCES.npm
   if (key === 'dependencies' || key === 'audit') return SUPPORT_SOURCES.advisories
   return SUPPORT_SOURCES.npm
 }
@@ -88,7 +90,7 @@ export function sourceFor(component: string): SupportSource {
  * What changing this component would touch, in the shop's terms. Deliberately specific
  * per component: a generic "may affect your site" sentence is not a compatibility note.
  */
-const COMPATIBILITY: Record<string, string> = {
+const COMPATIBILITY = {
   node: 'The runtime every page and background job runs on. A major change can alter how the app starts, so it needs a full test run and a rollback plan.',
   next: 'A minor Next.js release can change routing and caching defaults. Booking and payment flows must be re-tested before it is promoted.',
   react: 'React is the interface layer. A major release can change how components render, which is visible to customers immediately.',
@@ -97,13 +99,22 @@ const COMPATIBILITY: Record<string, string> = {
   postgres: 'The database server. A major version change requires a dump and restore, so it is a planned project with a rollback, not a patch.',
   npm: 'A dependency change can affect anything that imports it. The existing test suite is the check that matters.',
   advisories: 'Closing an advisory usually means updating the package that carries it, which brings that package’s own compatibility notes.',
-}
+} satisfies Record<string, string>
 
-const SECURITY: Record<string, string> = {
+const SECURITY = {
   supported: 'Security fixes are still being published for this version.',
   unsupported: 'Security fixes have stopped for this version. A known weakness will not be patched.',
   unknown: 'We cannot say whether security fixes are still being published, because the source could not be read.',
+} satisfies Record<string, string>
+
+const SECURITY_BY_STATUS: Record<string, string> = SECURITY
+const COMPATIBILITY_BY_KEY: Record<string, string> = COMPATIBILITY
+
+/** A status the table does not know is described as unchecked, never as healthy. */
+function securitySentence(status: string): string {
+  return SECURITY_BY_STATUS[status] ?? UNCHECKED_SENTENCE
 }
+
 
 export type SupportStatus = 'supported' | 'unsupported' | 'unknown'
 
@@ -168,7 +179,7 @@ export function buildSupportRecord(component: MonitoredComponent, checkedAt: str
     sourceUrl: source.url,
     checkedAt,
     status,
-    security: SECURITY[status],
+    security: securitySentence(status),
     compatibility,
     action,
   }

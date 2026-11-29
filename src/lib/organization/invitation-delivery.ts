@@ -183,7 +183,12 @@ export function invitationDeliveryRetry(attemptCount: number, error: unknown): {
       ? 'Delivery failed after several attempts. Send a fresh invitation link to try again.'
       : 'The mail provider rejected this invitation. Check the recipient address and verified sender configuration.' }
   }
-  const delayMinutes = RETRY_DELAYS_MINUTES[Math.min(attemptCount - 1, RETRY_DELAYS_MINUTES.length - 1)]
+  // The last delay is the floor for later attempts; a missing entry would make the retry
+// time NaN, so the schedule's final value is used explicitly.
+const delayMinutes =
+    RETRY_DELAYS_MINUTES[Math.min(attemptCount - 1, RETRY_DELAYS_MINUTES.length - 1)] ??
+    RETRY_DELAYS_MINUTES[RETRY_DELAYS_MINUTES.length - 1] ??
+    60
   return { retryAt: new Date(Date.now() + delayMinutes * 60_000), message: 'Temporary email delivery issue. Another attempt is scheduled.' }
 }
 
