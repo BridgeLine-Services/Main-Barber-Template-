@@ -38,7 +38,7 @@ import {
 } from '@/lib/time-clock'
 import { getCommissionSettings } from '@/lib/commissions'
 import { resolvePayout, explainStoredLine } from '@/lib/pay/compensation'
-import type { Business, PayrollSettings } from '@prisma/client'
+import type { PayrollSettings } from '@prisma/client'
 
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
@@ -220,6 +220,17 @@ export async function buildPayrollLines(
   businessId: string,
   opts: { from: Date; to: Date; tz: string; periodType?: string }
 ): Promise<PayrollLineDraft[]> {
+  if (!businessId || !Number.isFinite(opts.from?.getTime()) || !Number.isFinite(opts.to?.getTime()) || opts.from >= opts.to) {
+    throw new PayrollError('INVALID_PERIOD', 'A valid business and finite start/end dates are required.')
+  }
+  const spanDays = (opts.to.getTime() - opts.from.getTime()) / 86_400_000
+  if (spanDays > 400) throw new PayrollError('INVALID_PERIOD', 'Payroll periods cannot exceed 400 days.')
+  if (!opts.tz) throw new PayrollError('INVALID_PERIOD', 'A valid shop timezone is required.')
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: opts.tz })
+  } catch {
+    throw new PayrollError('INVALID_PERIOD', 'The shop timezone is invalid.')
+  }
   const [business, commissionSettings, timeClockSettings] = await Promise.all([
     prisma.business.findUnique({ where: { id: businessId }, select: { timezone: true } }),
     getCommissionSettings(businessId),
@@ -423,6 +434,13 @@ export async function createPayrollReport(
     now?: Date
   }
 ): Promise<{ report: { id: string; periodLabel: string; lineCount: number } }> {
+  const hasRange = opts.from !== undefined || opts.to !== undefined
+  if (hasRange && (!opts.from || !opts.to || opts.anchor !== undefined)) {
+    throw new PayrollError('INVALID_PERIOD', 'Provide either an anchor or both custom range dates, not both.')
+  }
+  if (opts.anchor && !Number.isFinite(opts.anchor.getTime())) {
+    throw new PayrollError('INVALID_PERIOD', 'Anchor must be a valid date.')
+  }
   const settings = await getPayrollSettings(businessId)
   if (!settings.enabled) throw new PayrollError('PAYROLL_DISABLED', 'Payroll reporting is turned off')
 
@@ -445,6 +463,9 @@ export async function createPayrollReport(
     periodType = settings.payPeriodType
   }
 
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from >= to) {
+    throw new PayrollError('INVALID_PERIOD', 'Report period must contain valid increasing dates.')
+  }
   const lines = await buildPayrollLines(businessId, { from, to, tz, periodType })
   const label = payrollPeriodLabel(from, to, tz)
 
@@ -565,11 +586,13 @@ export async function addPayrollAdjustment(
   const report = await getReport(businessId, reportId)
   const line = report.lines.find((l) => l.barberId === opts.barberId)
   if (!line) throw new PayrollError('INVALID_ADJUSTMENT', 'Barber is not on this report')
-  if (!Number.isFinite(opts.amount) || opts.amount === 0) {
-    throw new PayrollError('INVALID_ADJUSTMENT', 'Adjustment amount must be a nonzero number')
+  if (!Number.isFinite(opts.amount) || opts.amount === 0 || Math.abs(opts.amount) > 1_000_000 || !Number.isInteger(opts.amount * 100)) {
+    throw new PayrollError('INVALID_ADJUSTMENT', 'Adjustment must be nonzero, at most $1,000,000, and use no more than two decimal places.')
   }
   const trimmed = (opts.reason ?? '').trim()
-  if (!trimmed) throw new PayrollError('INVALID_ADJUSTMENT', 'Adjustment reason is required')
+  if (!trimmed || trimmed.length > 1000) {
+    throw new PayrollError('INVALID_ADJUSTMENT', 'Adjustment reason must contain 1–1000 characters.')
+  }
   const adjustment = await prisma.payrollReportAdjustment.create({
     data: {
       businessId,

@@ -10,9 +10,16 @@
  * rewritten, so a finalized report's history stays provable.
  */
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 import { handleApiError } from '@/lib/api-errors'
 import { requireOwner, logAudit, toAuditJson } from '@/lib/auth-helpers'
 import { addPayrollAdjustment, PayrollError } from '@/lib/payroll'
+
+const adjustmentSchema = z.object({
+  barberId: z.string().trim().min(1).max(191),
+  amount: z.number().finite().refine((amount) => amount !== 0 && Math.abs(amount) <= 1_000_000 && Number.isInteger(amount * 100), 'Use a nonzero amount with at most two decimal places'),
+  reason: z.string().trim().min(1).max(1000),
+}).strict()
 
 export async function POST(
   request: Request,
@@ -24,14 +31,11 @@ export async function POST(
     const { id } = await params
     const businessId = auth.user.businessId!
 
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-    const barberId = typeof body.barberId === 'string' ? body.barberId : null
-    const amount = typeof body.amount === 'number' ? body.amount : NaN
-    const reason = typeof body.reason === 'string' ? body.reason : ''
-
-    if (!barberId) {
-      return NextResponse.json({ error: 'barberId is required' }, { status: 400 })
+    const parsedBody = adjustmentSchema.safeParse(await request.json().catch(() => null))
+    if (!parsedBody.success) {
+      return NextResponse.json({ error: 'Provide a barber, a nonzero amount with at most two decimal places, and a reason (up to 1000 characters).' }, { status: 400 })
     }
+    const { barberId, amount, reason } = parsedBody.data
 
     try {
       const { adjustment } = await addPayrollAdjustment(businessId, id, {

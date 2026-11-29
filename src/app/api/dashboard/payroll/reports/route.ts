@@ -20,9 +20,19 @@
  * to their actual payroll provider.
  */
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 import { handleApiError } from '@/lib/api-errors'
 import { requireOwner, logAudit, toAuditJson } from '@/lib/auth-helpers'
 import { getPayrollSettings, createPayrollReport, PayrollError } from '@/lib/payroll'
+
+const dateKey = z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).refine((value) => {
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}, 'Must be a real calendar date')
+const createReportSchema = z.union([
+  z.object({ anchor: dateKey }).strict(),
+  z.object({ from: dateKey, to: dateKey }).strict(),
+])
 
 export async function GET() {
   try {
@@ -60,23 +70,14 @@ export async function POST(request: Request) {
     if (!auth.success) return auth.response
     const businessId = auth.user.businessId!
 
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-    let anchor: Date | undefined
-    let from: Date | undefined
-    let to: Date | undefined
-
-    if (typeof body.anchor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.anchor)) {
-      anchor = new Date(`${body.anchor}T12:00:00Z`) // midday avoids tz edge flips
-      if (isNaN(anchor.getTime())) {
-        return NextResponse.json({ error: 'anchor must be YYYY-MM-DD' }, { status: 400 })
-      }
-    } else if (typeof body.from === 'string' && typeof body.to === 'string') {
-      from = new Date(`${body.from}T00:00:00Z`)
-      to = new Date(`${body.to}T00:00:00Z`)
-      if (isNaN(from.getTime()) || isNaN(to.getTime())) {
-        return NextResponse.json({ error: 'from/to must be YYYY-MM-DD' }, { status: 400 })
-      }
+    const parsedBody = createReportSchema.safeParse(await request.json().catch(() => null))
+    if (!parsedBody.success) {
+      return NextResponse.json({ error: 'Provide either a real YYYY-MM-DD anchor or a from/to date range.' }, { status: 400 })
     }
+    const input = parsedBody.data
+    const anchor = 'anchor' in input ? new Date(`${input.anchor}T12:00:00Z`) : undefined
+    const from = 'from' in input ? new Date(`${input.from}T00:00:00Z`) : undefined
+    const to = 'to' in input ? new Date(`${input.to}T00:00:00Z`) : undefined
 
     try {
       const { report } = await createPayrollReport(businessId, {
