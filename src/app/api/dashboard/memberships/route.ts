@@ -1,5 +1,5 @@
 /**
- * Memberships: dashboard list + stats (GET) and staff enrollment (POST).
+ * Memberships: owner/admin list + stats (GET) and customer enrollment (POST).
  *
  * POST /api/dashboard/memberships — enroll a customer (creates PENDING
  * membership + its first payment row through the shop's POS flow; the
@@ -7,7 +7,8 @@
  * All data is scoped to the session's business.
  */
 import { NextResponse } from 'next/server'
-import { requireStaff } from '@/lib/auth-helpers'
+import { requireBusinessAdmin } from '@/lib/auth-helpers'
+import { can } from '@/lib/permissions'
 import { handleApiError } from '@/lib/api-errors'
 import { prisma } from '@/lib/prisma'
 import { isFeatureEnabledForBusiness } from '@/lib/features'
@@ -28,18 +29,16 @@ const enrollSchema = z.object({
 
 export async function GET() {
   try {
-    const auth = await requireStaff()
+    const auth = await requireBusinessAdmin()
     if (!auth.success) return auth.response
     const user = auth.user
     if (!user.businessId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const businessId = user.businessId
-    // Feature gate: enrolling someone creates a recurring agreement, so it must be
-    // refused when memberships are off. Existing memberships are untouched.
-    if (!(await isFeatureEnabledForBusiness(user.businessId, 'memberships'))) {
-      return NextResponse.json({ error: 'Memberships are switched off for this shop.' }, { status: 403 })
+    if (!can(user.role, 'business.manage-settings')) {
+      return NextResponse.json({ error: 'Only owners and permitted business administrators can view memberships' }, { status: 403 })
     }
 
-    const [settings, stats, memberships] = await Promise.all([
+    const [settings, stats, memberships, featureEnabled] = await Promise.all([
       getMembershipSettings(businessId),
       membershipStats(businessId),
       prisma.membership.findMany({
@@ -51,9 +50,31 @@ export async function GET() {
           customer: { select: { firstName: true, lastName: true, email: true } },
         },
       }),
+      isFeatureEnabledForBusiness(businessId, 'memberships'),
     ])
+    const payments = memberships.length
+      ? await prisma.payment.findMany({
+          where: {
+            businessId,
+            kind: 'CHARGE',
+            OR: memberships.map((membership) => ({
+              metadata: { path: ['membershipId'], equals: membership.id },
+            })),
+          },
+          select: { status: true, metadata: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+        })
+      : []
+    const paymentStatusByMembership = new Map<string, string>()
+    for (const payment of payments) {
+      const membershipId = (payment.metadata as Record<string, unknown> | null)?.membershipId
+      if (typeof membershipId === 'string' && !paymentStatusByMembership.has(membershipId)) {
+        paymentStatusByMembership.set(membershipId, payment.status)
+      }
+    }
     return NextResponse.json({
       enabled: settings.enabled,
+      featureEnabled,
       stats,
       memberships: memberships.map((m) => ({
         id: m.id,
@@ -63,6 +84,7 @@ export async function GET() {
         planName: m.plan.name,
         planPrice: m.plan.price,
         billingInterval: m.plan.billingInterval,
+        paymentStatus: paymentStatusByMembership.get(m.id) ?? null,
         startedAt: m.startedAt,
         currentPeriodEnd: m.currentPeriodEnd,
         autoRenew: m.autoRenew,
@@ -77,11 +99,14 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireStaff()
+    const auth = await requireBusinessAdmin()
     if (!auth.success) return auth.response
     const user = auth.user
     if (!user.businessId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const businessId = user.businessId
+    if (!can(user.role, 'business.manage-settings')) {
+      return NextResponse.json({ error: 'Only owners and permitted business administrators can enroll members' }, { status: 403 })
+    }
 
     const parsed = enrollSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {

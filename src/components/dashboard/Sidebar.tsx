@@ -237,6 +237,7 @@ export function Sidebar({
             { name: 'Referrals', href: '/dashboard/referrals', icon: Users },
             { name: 'Loyalty', href: '/dashboard/loyalty', icon: Gift },
             { name: 'Gift Cards', href: '/dashboard/gift-cards', icon: Wallet },
+            { name: 'Memberships', href: '/dashboard/memberships', icon: BadgePercent },
             { name: 'Online Shop', href: '/dashboard/ecommerce', icon: ShoppingCart },
             { name: 'Shop Orders', href: '/dashboard/ecommerce/orders', icon: Package },
             { name: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },

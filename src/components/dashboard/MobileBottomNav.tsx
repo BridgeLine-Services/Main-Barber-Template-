@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { CalendarDays, Clock3, Home, Users, MoreHorizontal } from 'lucide-react'
+import { CalendarDays, Clock3, Home, Users, MoreHorizontal, BadgePercent } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 
@@ -10,7 +10,8 @@ const ownerItems = [
   { href: '/dashboard/appointments', label: 'Bookings', icon: CalendarDays },
   { href: '/dashboard/calendar', label: 'Calendar', icon: Clock3 },
   { href: '/dashboard/customers', label: 'Clients', icon: Users },
-  { href: '/dashboard/settings', label: 'More', icon: MoreHorizontal },
+  { href: '/dashboard/memberships', label: 'Members', icon: BadgePercent },
+  { href: '/dashboard/settings', label: 'More', icon: MoreHorizontal }
 ]
 
 const barberItems = [
