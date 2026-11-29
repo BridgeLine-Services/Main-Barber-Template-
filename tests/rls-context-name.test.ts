@@ -19,19 +19,36 @@ const policies = readFileSync('prisma/rls/production-rls.sql', 'utf8')
 const enforcement = readFileSync('tests/rls-enforcement.test.ts', 'utf8')
 
 const written = [...helper.matchAll(/set_config\('([^']+)'/g)].map((m) => m[1])
-const read = [...policies.matchAll(/current_setting\('([^']+)'/g)].map((m) => m[1])
+// Policies build their conditions inside format() strings, where a single quote is written
+// as two. Un-escaping first means a setting read through EXECUTE is still seen by this test
+// rather than silently missing from `read`.
+const read = [...policies.replace(/''/g, "'").matchAll(/current_setting\('([^']+)'/g)].map((m) => m[1])
 const probed = [...enforcement.matchAll(/(?:SET LOCAL|current_setting\(')([a-z_.]+)/g)].map((m) => m[1])
 const organizationSetting = 'app.current_organization_id'
 const platformSetting = 'app.platform_staff'
 
-ok('the helper writes exactly one tenant setting', written.length === 1, written.join(','))
-ok('the helper writes a namespaced setting', /^app\./.test(written[0] ?? ''), written[0])
+// Two boundaries, two settings. The helper writes exactly these and nothing else, so a
+// third scope cannot appear without this test noticing.
+const documentedSettings = ['app.current_business_id', organizationSetting]
+ok('the helper writes exactly the documented tenant settings',
+  written.length === 2 && documentedSettings.every((name) => written.includes(name)), written.join(','))
+ok('every setting the helper writes is namespaced', written.every((name) => /^app\./.test(name)), written.join(','))
 ok('policies read at least one setting', read.length > 0, String(read.length))
 ok('policies read the business tenant setting written by withTenant', read.includes(written[0]), read.join(','))
+ok('the organization setting is written and read under the same name',
+  written.includes(organizationSetting) && read.includes(organizationSetting))
 ok('policies read only documented business or organization context settings',
   read.every((name) => [written[0], organizationSetting].includes(name)), [...new Set(read)].join(','))
-ok('the business helper never grants organization or platform scope',
-  !helper.includes(organizationSetting) && !helper.includes(platformSetting))
+// The helper binds the two tenant settings and never the platform one: platform access is
+// role membership, not something an application caller can set.
+ok('the helper never writes platform scope', !helper.includes(platformSetting))
+// A business-only call must actively clear the organization setting rather than leave the
+// connection's previous value in place, otherwise a pooled connection could hand one
+// organization's context to the next request.
+ok('a business-only scope clears the organization setting',
+  /set_config\('app\.current_organization_id', \$\{organization \?\? ''\}, true\)/.test(helper))
+ok('a scope with neither boundary is refused before any query runs',
+  helper.includes('A shop or organization must be identified before tenant-scoped data can be read or written.'))
 ok('the staged policy documents organization scope separately', policies.includes(organizationSetting))
 ok('platform access uses database role membership, not a caller-set variable',
   policies.includes("pg_has_role(current_user, 'barber_platform', 'member')") && !policies.includes(platformSetting))

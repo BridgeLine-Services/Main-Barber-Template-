@@ -7,7 +7,14 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assertTenantId, TenantContextError } from '../src/lib/tenant-context'
+import {
+  assertOrganizationId,
+  assertTenantId,
+  TenantContextError,
+  withOrganization,
+  withTenantAndOrganization,
+  withTenantScope,
+} from '../src/lib/tenant-context'
 
 const root = process.cwd()
 let passed = 0
@@ -48,7 +55,28 @@ ok('the error says what is wrong, without the id', (() => {
 // --- the helper sets the tenant inside the transaction ---
 const helper = readFileSync(join(root, 'src/lib/tenant-context.ts'), 'utf8')
 ok('withTenant binds the tenant with set_config', /set_config\('app\.current_business_id'/.test(helper))
-ok('the binding is transaction local', /set_config\('app\.current_business_id', \$\{tenant\}, true\)/.test(helper))
+// `true` is set_config's is_local argument, which is SET LOCAL: the value dies with the
+// transaction. Pinning the argument rather than the variable name keeps this assertion
+// about the guarantee instead of about a particular refactor.
+ok(
+  'the business binding is transaction local',
+  /set_config\('app\.current_business_id', \$\{[^}]+\}, true\)/.test(helper),
+)
+ok(
+  'the organization binding is transaction local',
+  /set_config\('app\.current_organization_id', \$\{[^}]+\}, true\)/.test(helper),
+)
+ok(
+  'a caller can hand in its own transaction instead of opening a nested one',
+  /existingTx\?: Prisma\.TransactionClient/.test(helper) && /if \(existingTx\)/.test(helper),
+)
+// Verified against a live database as well: inside withTenant(shop), a nested
+// withOrganization(org, tx) leaves the shop bound instead of clearing it, so the caller's
+// next query is still scoped. Merging is what makes propagation safe.
+ok(
+  'a nested call merges into the existing transaction instead of clearing the other boundary',
+  /bindScope\(existingTx, business, organization, true\)/.test(helper),
+)
 ok('the callback runs inside the same transaction', /prisma\.\$transaction\(async \(tx\) => \{[\s\S]*return fn\(tx\)/.test(helper))
 
 // --- call sites that now use it ---
@@ -71,9 +99,41 @@ ok(
     && !/const homeBusinessId = user\?\.businessId/.test(organizationResolver),
 )
 
-if (failures.length > 0) {
-  console.error(`\nTenant context: ${passed} passed, ${failures.length} failed`)
-  for (const f of failures) console.error('  FAIL ' + f)
-  process.exit(1)
+// --- the two boundaries, and what each one refuses ------------------------
+// These run before any query, so they need no database: the point is that an
+// unusable scope is refused in the application rather than becoming an empty result
+// set from a policy that compared against NULL.
+
+async function refuses(name: string, run: () => Promise<unknown>) {
+  try {
+    await run()
+    failures.push(name)
+  } catch (error) {
+    if (error instanceof TenantContextError) passed++
+    else failures.push(`${name} (threw ${(error as Error)?.name})`)
+  }
 }
-console.log(`Tenant context: ${passed} passed, 0 failed`)
+
+async function scopeChecks() {
+  await refuses('a scope with neither a shop nor an organization is refused', () =>
+    withTenantScope({}, async () => 'unreachable'))
+  await refuses('a scope with blank ids is refused', () =>
+    withTenantScope({ businessId: '   ', organizationId: '  ' }, async () => 'unreachable'))
+  await refuses('a malformed organization id is refused', () =>
+    withOrganization('abc', async () => 'unreachable'))
+  await refuses('a missing organization id is refused', () =>
+    withOrganization(undefined, async () => 'unreachable'))
+  await refuses('a dual scope with one malformed id is refused', () =>
+    withTenantAndOrganization('cuid_shop_0001', 'bad', async () => 'unreachable'))
+
+  ok('a valid organization id is accepted', assertOrganizationId('  cuid_org_0001  ') === 'cuid_org_0001')
+}
+
+scopeChecks().then(() => {
+  if (failures.length > 0) {
+    console.error(`\nTenant context: ${passed} passed, ${failures.length} failed`)
+    for (const f of failures) console.error('  FAIL ' + f)
+    process.exit(1)
+  }
+  console.log(`Tenant context: ${passed} passed, 0 failed`)
+})
