@@ -15,9 +15,12 @@
  * corrections) instead.
  */
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 import { handleApiError } from '@/lib/api-errors'
 import { requireAuth } from '@/lib/auth-helpers'
 import { clockIn, clockOut, TimeClockError } from '@/lib/time-clock'
+
+const actionSchema = z.object({ action: z.enum(['in', 'out']) })
 
 export async function POST(request: Request) {
   try {
@@ -27,14 +30,15 @@ export async function POST(request: Request) {
     if (user.role !== 'BARBER' || !user.barberId || !user.businessId) {
       return NextResponse.json({ error: 'Barber account required' }, { status: 403 })
     }
-    const body = (await request.json()) as { action?: string }
-    if (body.action !== 'in' && body.action !== 'out') {
+    const parsed = actionSchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) {
       return NextResponse.json({ error: "action must be 'in' or 'out'" }, { status: 400 })
     }
+    const { action } = parsed.data
 
     try {
       const entry =
-        body.action === 'in'
+        action === 'in'
           ? await clockIn(user.businessId, user.barberId, new Date())
           : await clockOut(user.businessId, user.barberId, new Date())
       return NextResponse.json({ entry })

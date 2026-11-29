@@ -125,7 +125,14 @@ async function main() {
     assert(!!entry.id, 'clock in creates an entry')
 
     await expectCode(() => clockIn(business.id, barber.id, at('2026-10-04T15:05:00Z')), 'ALREADY_CLOCKED_IN', 'duplicate clock-in rejected')
-    await expectCode(() => clockOut(business.id, barber2.id, at('2026-10-04T15:10:00Z')), 'NOT_CLOCKED_IN', 'clock-out while clocked out rejected')
+    const simultaneous = await Promise.allSettled([
+      clockIn(business.id, barber2.id, at('2026-10-04T15:10:00Z')),
+      clockIn(business.id, barber2.id, at('2026-10-04T15:10:01Z')),
+    ])
+    const simultaneousSuccess = simultaneous.filter((result) => result.status === 'fulfilled')
+    assert(simultaneousSuccess.length === 1, 'simultaneous clock-in requests create exactly one open shift')
+    await clockOut(business.id, barber2.id, at('2026-10-04T15:20:00Z'))
+    await expectCode(() => clockOut(business.id, barber2.id, at('2026-10-04T15:21:00Z')), 'NOT_CLOCKED_IN', 'clock-out while clocked out rejected')
     await expectCode(() => endBreak(business.id, barber.id, at('2026-10-04T15:10:00Z')), 'NO_ACTIVE_BREAK', 'ending a nonexistent break rejected')
 
     const bStart = at('2026-10-04T16:00:00Z')
@@ -141,6 +148,13 @@ async function main() {
     const closed = await prisma.timeClockEntry.findUnique({ where: { id: entry.id } })
     assert(!!closed!.clockOutAt, 'clock out closes the shift')
     near(entryHours(closed!, t1), 3.5, 'worked hours = span minus break minutes')
+    let invalidHoursRejected = false
+    try {
+      entryHours({ clockInAt: new Date('invalid'), clockOutAt: null, breakMinutes: 0 }, t1)
+    } catch {
+      invalidHoursRejected = true
+    }
+    assert(invalidHoursRejected, 'invalid timestamps cannot produce a fabricated zero-hour total')
 
     await expectCode(() => clockOut(business.id, barber.id, at('2026-10-04T20:00:00Z')), 'NOT_CLOCKED_IN', 'double clock-out rejected')
 
@@ -219,7 +233,11 @@ async function main() {
       now,
       TZ
     )
-    near((biweekly.to.getTime() - biweekly.from.getTime()) / 86400000, 14, 'biweekly pay period spans 14 days')
+    near((biweekly.to.getTime() - biweekly.from.getTime()) / 86400000, 14, 'biweekly pay period spans 14 calendar days')
+    const springDstWeek = timeClockRange('week', settings, at('2026-03-08T12:00:00Z'), TZ)
+    near((springDstWeek.to.getTime() - springDstWeek.from.getTime()) / 3600000, 167, 'spring DST week is 167 elapsed hours but seven local calendar days')
+    const fallDstDay = timeClockRange('today', settings, at('2026-11-01T12:00:00Z'), TZ)
+    near((fallDstDay.to.getTime() - fallDstDay.from.getTime()) / 3600000, 25, 'fall DST day includes 25 elapsed hours')
 
     // ─── Report aggregation ───────────────────────────────────────────
     console.log('\n📊 Report aggregation')
@@ -245,7 +263,7 @@ async function main() {
       TZ,
       dayA,
       at('2026-10-08T07:00:00Z'),
-      now
+      at('2026-10-08T07:00:00Z')
     )
     assert(report.length === 2, 'report aggregates per barber')
     const me = report.find((r) => r.barberId === barber.id)!
@@ -260,7 +278,7 @@ async function main() {
       TZ,
       at('2026-10-08T07:00:00Z'),
       at('2026-10-09T07:00:00Z'),
-      now
+      at('2026-10-09T07:00:00Z')
     )
     near(cross[0].dailyOvertimeHours, 1, 'overnight shift keeps one shop-tz day for daily OT')
 
@@ -336,7 +354,7 @@ async function main() {
     assert(board.every((b) => b.barberId !== otherBarber.id), 'status board never shows another shop\'s barber')
     const bizEntries = await prisma.timeClockEntry.count({ where: { businessId: business.id } })
     const otherEntries = await prisma.timeClockEntry.count({ where: { businessId: otherBiz.id } })
-    assert(bizEntries === 5 && otherEntries === 1, 'entries stay scoped to their tenant')
+    assert(bizEntries === 6 && otherEntries === 1, 'entries stay scoped to their tenant')
     const otherEntry = await prisma.timeClockEntry.findFirst({ where: { businessId: otherBiz.id } })
     await expectCode(
       () =>
@@ -355,7 +373,7 @@ async function main() {
       TZ,
       dayA,
       at('2026-10-08T07:00:00Z'),
-      now
+      at('2026-10-08T07:00:00Z')
     )
     assert(isolatedReport.length === 1 && isolatedReport[0].barberId === otherBarber.id, 'report only contains the entries the caller passes (routes scope by businessId)')
 

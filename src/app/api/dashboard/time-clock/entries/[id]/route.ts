@@ -15,10 +15,19 @@
  * Body: { clockInAt?, clockOutAt?, breakMinutes?, notes?, reason (required) }
  */
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 import { handleApiError } from '@/lib/api-errors'
 import { requireAuth, logAudit, toAuditJson } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
 import { correctTimeEntry, TimeClockError, canManageTimeClock } from '@/lib/time-clock'
+
+const correctionSchema = z.object({
+  clockInAt: z.string().datetime({ offset: true }).nullable().optional(),
+  clockOutAt: z.string().datetime({ offset: true }).nullable().optional(),
+  breakMinutes: z.number().finite().nonnegative().max(1440).optional(),
+  notes: z.string().max(5000).nullable().optional(),
+  reason: z.string().trim().min(1).max(1000),
+}).strict()
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -66,16 +75,13 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: 'Forbidden: Owner access required' }, { status: 403 })
     }
     const { id } = await params
-    const body = (await request.json()) as Record<string, unknown>
-
-    const parseDate = (v: unknown): Date | null | undefined => {
-      if (v === null) return null
-      if (typeof v === 'string' || typeof v === 'number' || v instanceof Date) {
-        const d = new Date(v)
-        return isNaN(d.getTime()) ? undefined : d
-      }
-      return undefined
+    const parsed = correctionSchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Correction fields are invalid. Check timestamps, break minutes, notes, and reason.' }, { status: 400 })
     }
+    const body = parsed.data
+    const parseDate = (value: string | null | undefined): Date | null | undefined =>
+      value === undefined ? undefined : value === null ? null : new Date(value)
 
     try {
       const result = await correctTimeEntry({
@@ -86,11 +92,11 @@ export async function PATCH(request: Request, { params }: Params) {
           name: user.name ?? user.email ?? 'Owner',
           email: user.email ?? '',
         },
-        reason: typeof body.reason === 'string' ? body.reason : '',
+        reason: body.reason,
         clockInAt: parseDate(body.clockInAt),
         clockOutAt: parseDate(body.clockOutAt),
-        breakMinutes: body.breakMinutes === undefined ? undefined : Number(body.breakMinutes),
-        notes: body.notes === undefined ? undefined : (body.notes as string | null),
+        breakMinutes: body.breakMinutes,
+        notes: body.notes,
       })
 
       if (result.revisions.length) {
