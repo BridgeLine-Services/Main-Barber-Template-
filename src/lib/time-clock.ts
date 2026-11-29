@@ -340,7 +340,7 @@ async function withBarberClockLock<T>(
   action: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId}), hashtext(${barberId}))`
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId}), hashtext(${barberId}))::text`
     return action(tx)
   })
 }
