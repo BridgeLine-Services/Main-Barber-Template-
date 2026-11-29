@@ -140,6 +140,33 @@ ok(
   /findFirst\(\{ where: \{ id: params\.id, businessId \} \}\)/.test(updateRoute),
 )
 
+// --- the screen ------------------------------------------------------------
+// The rule set and the API are useless if an owner cannot reach them, so the form itself
+// is pinned: all four models offered, only the fields a model needs shown, and every
+// control labelled for a screen reader.
+const form = readFileSync(join(root, 'src/components/dashboard/BarberForm.tsx'), 'utf8')
+for (const model of ['COMMISSION', 'HOURLY', 'BOOTH_RENTAL', 'HYBRID']) {
+  ok(`the barber form offers the ${model} model`, form.includes(`value="${model}"`))
+}
+ok('the form explains what each model means in plain words',
+  /decides what payroll works out/.test(form) && /percent of|percentage/.test(form) && /rent for the chair/.test(form))
+ok('hourly and hybrid are the only models that ask for an hourly rate',
+  /compensationModel === 'HOURLY' \|\| compensationModel === 'HYBRID'\) && \(/.test(form))
+ok('booth rental and hybrid are the only models that ask for rent',
+  /compensationModel === 'BOOTH_RENTAL' \|\| compensationModel === 'HYBRID'\) && \(/.test(form))
+ok('each control has a label tied to its field',
+  /htmlFor="compensation-model"/.test(form) && /id="compensation-model"/.test(form) &&
+  /htmlFor="hourly-rate"/.test(form) && /id="hourly-rate"/.test(form) &&
+  /htmlFor="booth-rent"/.test(form) && /id="booth-rent"/.test(form))
+ok('the select is described by the sentence that explains it',
+  /aria-describedby="compensation-model-help"/.test(form) && /id="compensation-model-help"/.test(form))
+ok('saving sends the pay fields with the rest of the barber',
+  (form.match(/\.\.\.compensationPayload/g) ?? []).length === 2)
+ok('fields the chosen model does not use are cleared, not carried',
+  /boothRentPeriod:\s*\n?\s*compensationModel === 'BOOTH_RENTAL' \|\| compensationModel === 'HYBRID' \? boothRentPeriod : null/.test(form))
+ok('an unrecognised stored model falls back to commission rather than guessing',
+  /barber\?\.compensationModel === 'HOURLY' \|\|/.test(form) && /: 'COMMISSION',/.test(form))
+
 if (failures.length > 0) {
   console.error(`\nCompensation config: ${passed} passed, ${failures.length} failed`)
   for (const failure of failures) console.error('  FAIL ' + failure)
