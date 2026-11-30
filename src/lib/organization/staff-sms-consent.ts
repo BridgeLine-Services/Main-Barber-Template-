@@ -70,6 +70,29 @@ function requireDisclosure(disclosure: string | null | undefined): string {
  * The current state, read from the newest event. Ordered by createdAt then id so two events
  * written in the same millisecond still resolve deterministically.
  */
+/**
+ * The consent state and, when consent is current, the number it was given with.
+ *
+ * The number comes from the consent record rather than the account because the account has
+ * no phone field: the number someone typed when they agreed is the number they agreed to
+ * be reached on. A withdrawal leaves no usable number, which is the point.
+ */
+export async function staffConsentDetail(
+  staffUserId: string,
+  category: StaffConsentCategory = 'ORGANIZATION_ANNOUNCEMENT',
+  client: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<{ state: StaffConsentState; phone: string | null }> {
+  const state = await staffConsentState(staffUserId, category, client)
+  if (state !== 'granted') return { state, phone: null }
+  const granted = await client.staffSmsConsent.findFirst({
+    where: { staffUserId, category, action: { in: ['GRANTED', 'RE_GRANTED'] } },
+    orderBy: { createdAt: 'desc' },
+    select: { phone: true },
+  })
+  const phone = granted?.phone?.trim() || null
+  return { state: phone ? state : 'never_given', phone }
+}
+
 export async function staffConsentState(
   staffUserId: string,
   category: StaffConsentCategory = 'ORGANIZATION_ANNOUNCEMENT',

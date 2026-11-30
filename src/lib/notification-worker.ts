@@ -125,7 +125,7 @@ export async function processDueNotifications(
       where: { id: row.id, status: 'PENDING' },
       data: {
         status: 'PROCESSING',
-        ...(['ORGANIZATION_INVITATION', 'ORGANIZATION_REPORT'].includes(row.type) ? { attemptCount: { increment: 1 } } : {}),
+        ...(['ORGANIZATION_INVITATION', 'ORGANIZATION_REPORT', 'ORGANIZATION_ANNOUNCEMENT'].includes(row.type) ? { attemptCount: { increment: 1 } } : {}),
       },
     })
     if (claimed.count !== 1) continue

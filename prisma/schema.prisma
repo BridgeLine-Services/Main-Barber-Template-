@@ -860,6 +860,9 @@ enum NotificationType {
   SHOP_ORDER_CONFIRMATION
   ORGANIZATION_INVITATION
   ORGANIZATION_REPORT
+  /// Queued email or text for an organization announcement. Added with the delivery
+  /// channels so the worker can tell an announcement apart from a customer message.
+  ORGANIZATION_ANNOUNCEMENT
 }
 
 enum NotificationChannel {
