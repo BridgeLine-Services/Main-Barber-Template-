@@ -55,6 +55,10 @@ async function main() {
 
   const schemaModels = parseModels(readFileSync(join(ROOT, 'prisma', 'schema.prisma'), 'utf8'))
   const models = classify(schemaModels)
+  ok('maintenance report snapshots are intentionally classified as platform-global',
+    models.find((model) => model.model === 'MaintenanceReportSnapshot')?.classification === 'global')
+  ok('maintenance report snapshots are not added to tenant policy tables',
+    !staged.includes("'MaintenanceReportSnapshot'"))
   const policyArray = (name: string) => {
     const contents = (staged.match(new RegExp(`${name} TEXT\\[\\] := ARRAY\\[([\\s\\S]*?)\\];`))?.[1] ?? '')
       .replace(/--.*$/gm, '')
@@ -85,6 +89,9 @@ async function main() {
     }
   }
   ok('Schedule is not treated as a tenant root', !tenantRootPolicies.has('Schedule'))
+  ok('maintenance approval records are scoped through their parent action',
+    models.find((model) => model.model === 'MaintenanceActionApproval')?.classification === 'indirect' &&
+    indirectPolicies.has('MaintenanceActionApproval'))
   ok('the status command checks FORCE ROW LEVEL SECURITY', /relforcerowsecurity/.test(readFileSync(join(ROOT, 'scripts', 'rls-status.ts'), 'utf8')))
   ok('the staged plan sets a tenant for each transaction', /set_config\('app\.current_business_id'/.test(staged))
   ok('the staged plan documents the organization tenant key', /app\.current_organization_id/.test(staged))

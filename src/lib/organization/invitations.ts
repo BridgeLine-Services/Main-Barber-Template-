@@ -67,7 +67,7 @@ const ROLE_ABILITIES: Record<MemberRole, string> = {
   ORGANIZATION_OWNER:
     'Can do everything: manage locations, people, branding and services, and see money for the whole organization. The only role that can change who else is an owner.',
   CORPORATE_ADMIN:
-    'Can manage branding and services and see organization totals. Cannot change locations, people, or anyone’s role.',
+    'Can manage branding and services, send announcements, and see organization totals. Can invite franchise owners and manage their assigned locations, but cannot change general member roles or organization-wide settings.',
   REGIONAL_MANAGER:
     'Can see totals and assign staff for the regions they are given. Cannot change the organization, its people, or branding.',
   FRANCHISE_OWNER:
@@ -127,6 +127,10 @@ export function describeInvitationState(state: InvitationState): string {
 /** Member administration needs the existing manage capability; nothing else is accepted. */
 export function canManageMembers(context: OrgContext | null): boolean {
   return Boolean(context && can(context.role, 'organization.manage'))
+}
+
+export function canInviteFranchiseOwners(context: OrgContext | null): boolean {
+  return Boolean(context && can(context.role, 'franchise.manage'))
 }
 
 /**
@@ -222,18 +226,24 @@ export async function createOrganizationInvitation(input: {
   now?: Date
 }): Promise<Outcome<{ id: string; token: string; expiresAt: Date; email: string }>> {
   const { context } = input
-  if (!canManageMembers(context)) {
-    return { ok: false, reason: 'not-permitted', error: 'Only the organization owner can invite people.' }
+  const mayInvite = input.role === 'FRANCHISE_OWNER'
+    ? can(context.role, 'franchise.manage')
+    : canManageMembers(context)
+  if (!mayInvite) {
+    return { ok: false, reason: 'not-permitted', error: 'Your role cannot invite this person to the organization.' }
   }
   const email = normaliseEmail(input.email)
   if (!isPlausibleEmail(email)) {
     return { ok: false, reason: 'invalid-email', error: 'That does not look like an email address.' }
   }
-  if (!canGrantRole(context.role, input.role)) {
+  const mayGrantRole = input.role === 'FRANCHISE_OWNER'
+    ? can(context.role, 'franchise.manage')
+    : canGrantRole(context.role, input.role)
+  if (!mayGrantRole) {
     return {
       ok: false,
       reason: 'role-not-grantable',
-      error: 'You cannot give someone more access than you have yourself.',
+      error: 'You cannot give someone more access than your role allows.',
     }
   }
   const now = input.now ?? new Date()
@@ -306,8 +316,16 @@ export async function cancelOrganizationInvitation(input: {
   invitationId: string
   actorId: string
 }): Promise<Outcome<{ id: string }>> {
-  if (!canManageMembers(input.context)) {
-    return { ok: false, reason: 'not-permitted', error: 'Only the organization owner can cancel an invitation.' }
+  const invitation = await prisma.organizationInvitation.findFirst({
+    where: { id: input.invitationId, organizationId: input.context.organizationId },
+    select: { role: true },
+  })
+  if (!invitation) return { ok: false, reason: 'not-found', error: 'That invitation could not be found.' }
+  const permitted = invitation.role === 'FRANCHISE_OWNER'
+    ? canInviteFranchiseOwners(input.context)
+    : canManageMembers(input.context)
+  if (!permitted) {
+    return { ok: false, reason: 'not-permitted', error: 'Your role cannot cancel this invitation.' }
   }
   const result = await prisma.organizationInvitation.updateMany({
     where: {
@@ -335,18 +353,22 @@ export async function resendOrganizationInvitation(input: {
   actorId: string
   now?: Date
 }): Promise<Outcome<{ id: string; token: string; expiresAt: Date; email: string }>> {
-  if (!canManageMembers(input.context)) {
-    return { ok: false, reason: 'not-permitted', error: 'Only the organization owner can resend an invitation.' }
-  }
   const now = input.now ?? new Date()
   const row = await prisma.organizationInvitation.findFirst({
     where: { id: input.invitationId, organizationId: input.context.organizationId },
     select: { id: true, role: true, email: true, acceptedAt: true, revokedAt: true },
   })
   if (!row) return { ok: false, reason: 'not-found', error: 'That invitation could not be found.' }
+  const permitted = row.role === 'FRANCHISE_OWNER'
+    ? canInviteFranchiseOwners(input.context)
+    : canManageMembers(input.context)
+  if (!permitted) return { ok: false, reason: 'not-permitted', error: 'Your role cannot resend this invitation.' }
   if (row.acceptedAt) return { ok: false, reason: 'already-accepted', error: 'That invitation was already accepted.' }
   if (row.revokedAt) return { ok: false, reason: 'cancelled', error: 'That invitation was cancelled. Send a new one instead.' }
-  if (!canGrantRole(input.context.role, row.role as MemberRole)) {
+  const mayRenewRole = row.role === 'FRANCHISE_OWNER'
+    ? canInviteFranchiseOwners(input.context)
+    : canGrantRole(input.context.role, row.role as MemberRole)
+  if (!mayRenewRole) {
     return { ok: false, reason: 'role-not-grantable', error: 'You cannot renew an invitation to a role above your own.' }
   }
 
@@ -385,7 +407,7 @@ export async function acceptOrganizationInvitation(input: {
   const tokenHash = hashInvitationToken(input.token)
   const row = await prisma.organizationInvitation.findUnique({
     where: { tokenHash },
-    select: { id: true, organizationId: true, email: true, role: true, regions: true, expiresAt: true, acceptedAt: true, revokedAt: true },
+    select: { id: true, organizationId: true, email: true, role: true, regions: true, allRegions: true, expiresAt: true, acceptedAt: true, revokedAt: true },
   })
   if (!row) return { ok: false, reason: 'unknown-token', error: 'This invitation link is not valid.' }
 
@@ -413,12 +435,13 @@ export async function acceptOrganizationInvitation(input: {
 
   await prisma.organizationMember.upsert({
     where: { organizationId_userId: { organizationId: row.organizationId, userId: input.userId } },
-    update: { role: row.role, regions: row.regions, status: 'ACTIVE' },
+    update: { role: row.role, regions: row.regions, allRegions: row.allRegions, status: 'ACTIVE' },
     create: {
       organizationId: row.organizationId,
       userId: input.userId,
       role: row.role,
       regions: row.regions,
+      allRegions: row.allRegions,
       status: 'ACTIVE',
     },
   })

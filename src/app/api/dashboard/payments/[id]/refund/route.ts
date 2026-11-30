@@ -17,7 +17,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (user.role !== 'OWNER' && user.role !== 'PLATFORM_OWNER' && user.role !== 'BUSINESS_ADMIN') {
       return NextResponse.json({ error: 'Forbidden — owner or manager access required' }, { status: 403 })
     }
-    const businessId = user.businessId!
+    const businessId = user.businessId
+    if (!businessId) return NextResponse.json({ error: 'Business access required' }, { status: 403 })
     const settings = await getPosSettings(businessId)
     if (!settings.enabled) return NextResponse.json({ error: 'Payments & POS is disabled' }, { status: 400 })
 

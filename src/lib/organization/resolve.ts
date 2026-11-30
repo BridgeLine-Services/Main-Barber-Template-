@@ -47,6 +47,30 @@ const FAILURE_MESSAGE: Record<OrgContextFailure, string> = {
   'read-failed': 'Your organization details could not be read just now. Nothing was changed.',
 }
 
+export interface LocationAssignmentScope {
+  businessId: string
+  effectiveFrom: Date
+  effectiveTo: Date | null
+}
+
+/** Merge the session-derived home scope with assignments that are effective at this instant. */
+export function locationsWithEffectiveAssignments(
+  locations: Array<{ businessId: string; status: string }>,
+  baseBusinessIds: string[],
+  assignments: LocationAssignmentScope[],
+  at: Date,
+): string[] {
+  const visibleIds = new Set(baseBusinessIds)
+  for (const assignment of assignments) {
+    if (assignment.effectiveFrom <= at && (!assignment.effectiveTo || assignment.effectiveTo > at)) {
+      visibleIds.add(assignment.businessId)
+    }
+  }
+  return locations
+    .filter((location) => location.status !== 'closed' && visibleIds.has(location.businessId))
+    .map((location) => location.businessId)
+}
+
 export async function resolveOrganizationContext(userId: string | null | undefined): Promise<OrgContextResult> {
   if (!userId) return { ok: false, context: null, reason: 'no-membership', message: FAILURE_MESSAGE['no-membership'] }
 
@@ -99,14 +123,19 @@ export async function resolveOrganizationContext(userId: string | null | undefin
       visible = visible.filter((l) => l.businessId === homeBusinessId)
     }
 
-    // Explicit staff assignments can widen a regional manager or barber's reach.
-    if (role === 'REGIONAL_MANAGER' || role === 'BARBER' || role === 'LOCATION_MANAGER') {
+    // Explicit, currently effective assignments authorize additional locations. Franchise
+    // owners may operate several assigned franchises; their home shop is not the whole scope.
+    if (role === 'FRANCHISE_OWNER' || role === 'REGIONAL_MANAGER' || role === 'BARBER' || role === 'LOCATION_MANAGER') {
+      const now = new Date()
       const assignments = await prisma.staffLocationAssignment.findMany({
-        where: { organizationId: active.organizationId, userId, effectiveTo: null },
-        select: { businessId: true },
+        where: { organizationId: active.organizationId, userId },
+        select: { businessId: true, effectiveFrom: true, effectiveTo: true },
       })
-      const assigned = new Set(assignments.map((a) => a.businessId))
-      visible = locations.filter((l) => l.status !== 'closed' && (visible.some((v) => v.businessId === l.businessId) || assigned.has(l.businessId)))
+      visible = locations.filter((location) =>
+        visible.some((item) => item.businessId === location.businessId),
+      )
+      visible = locationsWithEffectiveAssignments(locations, visible.map((location) => location.businessId), assignments, now)
+        .map((businessId) => locations.find((location) => location.businessId === businessId)!)
     }
   } catch {
     return { ok: false, context: null, reason: 'read-failed', message: FAILURE_MESSAGE['read-failed'] }

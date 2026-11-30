@@ -109,8 +109,13 @@ async function main() {
     const ctxRegional = await resolveOrganizationContext(regionalA.id)
     ok('a regional manager sees only their region', ctxRegional.context?.locationBusinessIds.join(',') === shopA1.id)
 
+    await prisma.staffLocationAssignment.create({
+      data: { organizationId: orgA.id, userId: franchiseA.id, businessId: shopA2.id, role: 'FRANCHISE_OWNER', createdById: ownerA.id },
+    })
     const ctxFranchise = await resolveOrganizationContext(franchiseA.id)
-    ok('a franchise owner sees only their own location', ctxFranchise.context?.locationBusinessIds.join(',') === shopA1.id)
+    ok('a franchise owner sees their home location and explicitly assigned franchise locations',
+      ctxFranchise.context?.locationBusinessIds.sort().join(',') === [shopA1.id, shopA2.id].sort().join(','))
+    ok('a franchise owner still cannot see a different organization', !ctxFranchise.context?.locationBusinessIds.includes(shopB1.id))
 
     const ctxOwnerB = await resolveOrganizationContext(ownerB.id)
     ok('the second organization resolves to itself', ctxOwnerB.context?.organizationId === orgB.id)

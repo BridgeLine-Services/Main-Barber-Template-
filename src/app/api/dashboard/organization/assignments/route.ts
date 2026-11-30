@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth-helpers'
 import { can } from '@/lib/organization/capabilities'
 import { createAssignment, loadAssignments, loadLocationStates } from '@/lib/organization/assignment-service'
+import { assignFranchiseOwner } from '@/lib/organization/franchise-ownership'
 import { resolveOrganizationContext } from '@/lib/organization/resolve'
 
 export const dynamic = 'force-dynamic'
@@ -31,6 +32,7 @@ export async function GET() {
       assignments,
       locations: locations.filter((row) => row.status !== 'closed'),
       canAssign: can(resolved.context.role, 'staff.assign'),
+      canManageFranchise: can(resolved.context.role, 'franchise.manage'),
     })
   } catch (error) {
     console.error('assignments list failed:', error)
@@ -54,13 +56,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'The request could not be read.' }, { status: 400 })
   }
 
-  const result = await createAssignment(resolved.context, auth.user.id, {
+  const assignmentInput = {
     userId: typeof body.userId === 'string' ? body.userId : '',
     businessId: typeof body.businessId === 'string' ? body.businessId : '',
     role: typeof body.role === 'string' ? body.role : '',
     effectiveFrom: typeof body.effectiveFrom === 'string' ? body.effectiveFrom : '',
     effectiveTo: typeof body.effectiveTo === 'string' ? body.effectiveTo : null,
-  })
+  }
+  if (assignmentInput.role === 'FRANCHISE_OWNER') {
+    if (body.confirmed !== true) return NextResponse.json({ error: 'Confirm the franchise owner assignment before saving it.' }, { status: 400 })
+    const franchiseResult = await assignFranchiseOwner(resolved.context, auth.user.id, assignmentInput)
+    if (!franchiseResult.ok) return NextResponse.json({ error: franchiseResult.error }, { status: franchiseResult.status })
+    return NextResponse.json({ success: true, assignment: franchiseResult.value }, { status: franchiseResult.status })
+  }
+  const result = await createAssignment(resolved.context, auth.user.id, assignmentInput)
 
   if (!result.ok) return NextResponse.json({ error: result.errors[0], reasons: result.errors }, { status: result.status })
   return NextResponse.json({ success: true, assignment: result.value })

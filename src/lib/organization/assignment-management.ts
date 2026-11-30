@@ -256,6 +256,7 @@ export interface AssignmentRow {
 }
 
 const ROLE_WORDS: Record<string, string> = {
+  FRANCHISE_OWNER: 'Franchise owner',
   LOCATION_MANAGER: 'Location manager',
   BARBER: 'Barber',
   ADMIN: 'Administrator',

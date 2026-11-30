@@ -201,7 +201,8 @@ BEGIN
     SELECT * FROM (VALUES
       ('Schedule', 'barberId', 'Barber'),
       ('OrderItem', 'orderId', 'ShopOrder'),
-      ('TwoFactorRecoveryCode', 'userId', 'User')
+      ('TwoFactorRecoveryCode', 'userId', 'User'),
+      ('MaintenanceActionApproval', 'maintenanceActionId', 'MaintenanceAction')
     ) AS indirect(child_table, foreign_key, parent_table)
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', child_table);
@@ -277,8 +278,9 @@ BEGIN
 END $$;
 
 -- (c) Tables deliberately NOT RLS-scoped: StripeEvent is a global webhook idempotency
---     ledger (no tenant data — eventId dedupe only), and RestoreDrill is platform
---     recovery evidence (migration 20261120140000) that belongs to no shop.
+--     ledger (no tenant data — eventId dedupe only), RestoreDrill is platform
+--     recovery evidence (migration 20261120140000), and MaintenanceReportSnapshot is
+--     an immutable platform reliability report (migration 20261130100000); none belongs to a shop.
 
 -- (d) The formerly indirectly-scoped tables (BarberService,
 --     BarberRewardProgram, AppointmentIntakeResponse) now carry a

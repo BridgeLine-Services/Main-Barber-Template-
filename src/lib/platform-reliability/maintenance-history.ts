@@ -6,12 +6,9 @@
  * whether deployment succeeded and whether a rollback happened — and it forbids recording
  * passwords, tokens, API keys or secret environment values.
  *
- * It also forbids creating a migration without approval, so nothing here writes to the
- * database and no table exists yet. What is real today is the part that is hard to get
- * right later: the state machine, the two-party approval rule, and the redaction that makes
- * it impossible to store a secret by accident. When the owner approves the small additive
- * table in docs/PROPOSED-MAINTENANCE-HISTORY-MIGRATION.md, a store implementation plugs in
- * underneath and none of these rules have to be revisited.
+ * The additive MaintenanceAction table and storage adapter now record the domain state.
+ * This module remains pure: it owns the transitions, the two-party approval rule, and the
+ * redaction that prevents secret-shaped values from reaching historical records.
  *
  * This module deliberately imports nothing from prisma. A test asserts that.
  */
@@ -34,6 +31,8 @@ export interface MaintenanceRecord {
   proposedValue?: string | null
   requestedBy?: string | null
   approvedBy?: string | null
+  /** True when an independent second person must also approve. */
+  requiresSecondApproval?: boolean
   /** One sentence the owner can read. Already redacted. */
   result?: string | null
   /** How to undo it, if the platform knows. */
@@ -68,9 +67,9 @@ export function historyAvailability(options?: { tableReady?: boolean }): History
   return {
     enabled: false,
     reason:
-      'Maintenance history is designed and ready but is not switched on for this installation yet. ' +
-      'It needs one small addition to your database that only adds a new record of repairs; it does not change ' +
-      'anything you already have. Your approval is needed before that is created.',
+      'Maintenance history is not available because its database migration has not been applied yet. ' +
+      'Apply the additive migration from this release through your normal review and deployment process; ' +
+      'it adds new history records without changing existing business data.',
   }
 }
 
@@ -111,6 +110,7 @@ export function createRecord(input: {
   previousValue?: unknown
   proposedValue?: unknown
   requestedBy?: string | null
+  requiresSecondApproval?: boolean
   result?: string | null
   rollbackRef?: string | null
   at?: string
@@ -124,8 +124,9 @@ export function createRecord(input: {
     executionState: 'not-started',
     previousValue: redactNamedValue('previousValue', input.previousValue),
     proposedValue: redactNamedValue('proposedValue', input.proposedValue),
-    requestedBy: input.requestedBy ?? null,
-    approvedBy: null,
+  requestedBy: input.requestedBy ?? null,
+  approvedBy: null,
+  requiresSecondApproval: input.requiresSecondApproval ?? false,
     result: redactForHistory(input.result),
     rollbackRef: redactForHistory(input.rollbackRef),
     proposedAt: at,

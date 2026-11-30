@@ -137,6 +137,7 @@ export interface StaffSummary {
 }
 
 const ROLE_WORDS: Record<string, string> = {
+  FRANCHISE_OWNER: 'franchise owners',
   LOCATION_MANAGER: 'location managers',
   ADMIN: 'administrators',
   BARBER: 'barbers',

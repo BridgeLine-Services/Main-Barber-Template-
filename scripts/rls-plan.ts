@@ -53,7 +53,7 @@ const GLOBAL = new Set([
   'PasswordResetToken', 'SystemJob', 'JobLock', 'CronRun', 'RateLimitCounter',
   'StripeEvent', 'WebhookEvent', 'JobExecution', 'NotificationDispatch',
   // Platform recovery evidence: belongs to no shop and to no organization.
-  'RestoreDrill',
+  'RestoreDrill', 'MaintenanceReportSnapshot',
 ])
 
 /** Known indirect paths when the child has neither businessId nor a direct parent. */
@@ -64,6 +64,7 @@ const INDIRECT_PARENT: Record<string, string> = {
   TimeClockEntry: 'Barber',
   ProductImage: 'Product',
   ServiceAddOn: 'Service',
+  MaintenanceActionApproval: 'MaintenanceAction',
 }
 
 /**

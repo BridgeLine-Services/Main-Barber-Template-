@@ -45,7 +45,7 @@ const TENANT_TABLES = [
   // enforcement test caught them missing from the SQL protection list
   'ReferralReward','ReferralRewardEvent','WebsiteContentVersion',
   // indirect rows whose tenant is inherited from a protected parent
-  'OrderItem','TwoFactorRecoveryCode',
+  'OrderItem','TwoFactorRecoveryCode','MaintenanceActionApproval',
   // tenant roots and indirect schedule rows
   'Business','Schedule',
 ]

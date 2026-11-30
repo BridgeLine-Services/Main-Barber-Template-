@@ -25,7 +25,9 @@ interface Props {
   ended: RowView[]
   locations: { businessId: string; name?: string; status: string }[]
   people: { id: string; name: string; email: string }[]
+  franchiseOwnerIds: string[]
   canAssign: boolean
+  canManageFranchise: boolean
 }
 
 const ROLES = [
@@ -38,11 +40,16 @@ function day(value: string | null): string {
   return value ? value.slice(0, 10) : 'no end date'
 }
 
-export function AssignmentsManager({ current, upcoming, ended, locations, people, canAssign }: Props) {
+export function AssignmentsManager({ current, upcoming, ended, locations, people, franchiseOwnerIds, canAssign, canManageFranchise }: Props) {
   const router = useRouter()
   const [personId, setPersonId] = useState('')
   const [businessId, setBusinessId] = useState('')
-  const [role, setRole] = useState('BARBER')
+  const [role, setRole] = useState(canAssign ? 'BARBER' : 'FRANCHISE_OWNER')
+  const [franchiseConfirmed, setFranchiseConfirmed] = useState(false)
+  const [endReason, setEndReason] = useState('')
+  const [endConfirmed, setEndConfirmed] = useState(false)
+  const [transferReason, setTransferReason] = useState('')
+  const [transferConfirmed, setTransferConfirmed] = useState(false)
   const [from, setFrom] = useState(new Date().toISOString().slice(0, 10))
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -51,6 +58,13 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
   const [confirming, setConfirming] = useState<string | null>(null)
   const [transferTo, setTransferTo] = useState('')
   const [transferDate, setTransferDate] = useState(new Date().toISOString().slice(0, 10))
+  const assignablePeople = role === 'FRANCHISE_OWNER'
+    ? people.filter((person) => franchiseOwnerIds.includes(person.id))
+    : people
+  const assignableRoles = [
+    ...(canAssign ? ROLES : []),
+    ...(canManageFranchise ? [{ value: 'FRANCHISE_OWNER', label: 'Franchise owner' }] : []),
+  ]
 
   async function send(action: string, url: string, method: string, body?: unknown, success?: string) {
     setBusy(action)
@@ -84,6 +98,10 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
       setError('Choose a person and a location.')
       return
     }
+    if (role === 'FRANCHISE_OWNER' && (!canManageFranchise || !franchiseConfirmed)) {
+      setError('Confirm that this person will control the selected franchise location.')
+      return
+    }
     const done = await send(
       'assign',
       '/api/dashboard/organization/assignments',
@@ -94,31 +112,62 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
         role,
         effectiveFrom: new Date(from + 'T00:00:00').toISOString(),
         effectiveTo: to ? new Date(to + 'T00:00:00').toISOString() : null,
+        ...(role === 'FRANCHISE_OWNER' ? { confirmed: true } : {}),
       },
-      'Assignment saved.',
+      role === 'FRANCHISE_OWNER' ? 'Franchise owner assigned. This change is recorded in the organization history.' : 'Assignment saved.',
     )
     if (done) {
       setPersonId('')
       setBusinessId('')
       setTo('')
+      setFranchiseConfirmed(false)
     }
   }
 
   function endAssignment(row: RowView) {
-    void send('end-' + row.id, '/api/dashboard/organization/assignments/' + row.id, 'PATCH', undefined, 'Assignment ended. The history stays.')
+    const isFranchiseOwner = row.role === 'FRANCHISE_OWNER'
+    if (isFranchiseOwner && (endReason.trim().length < 10 || !endConfirmed)) {
+      setError('Add a reason of at least 10 characters and confirm this suspension.')
+      return
+    }
+    void send(
+      'end-' + row.id,
+      '/api/dashboard/organization/assignments/' + row.id,
+      'PATCH',
+      isFranchiseOwner ? { reason: endReason.trim() } : undefined,
+      isFranchiseOwner ? 'Franchise access suspended. The ownership history remains available.' : 'Assignment ended. The history stays.',
+    )
+    if (isFranchiseOwner) {
+      setEndReason('')
+      setEndConfirmed(false)
+    }
   }
 
   function transfer(row: RowView) {
     if (!transferTo) {
-      setError('Choose where this person is moving to.')
+      setError(row.role === 'FRANCHISE_OWNER' ? 'Choose an eligible new franchise owner.' : 'Choose where this person is moving to.')
       return
     }
+    if (row.role === 'FRANCHISE_OWNER' && (transferReason.trim().length < 10 || !transferConfirmed)) {
+      setError('Add a reason of at least 10 characters and confirm this ownership transfer.')
+      return
+    }
+    const franchiseTransfer = row.role === 'FRANCHISE_OWNER'
     void send(
       'transfer-' + row.id,
-      '/api/dashboard/organization/assignments/' + row.id,
+      franchiseTransfer
+        ? `/api/dashboard/organization/franchises/${encodeURIComponent(row.businessId)}/transfer`
+        : '/api/dashboard/organization/assignments/' + row.id,
       'POST',
-      { destinationBusinessId: transferTo, effectiveFrom: new Date(transferDate + 'T00:00:00').toISOString() },
+      franchiseTransfer
+        ? { assignmentId: row.id, nextOwnerId: transferTo, effectiveFrom: new Date(transferDate + 'T00:00:00').toISOString(), reason: transferReason.trim(), confirmed: true }
+        : { destinationBusinessId: transferTo, effectiveFrom: new Date(transferDate + 'T00:00:00').toISOString() },
+      franchiseTransfer ? 'Ownership transferred. The previous owner remains in the history.' : undefined,
     )
+    if (franchiseTransfer) {
+      setTransferReason('')
+      setTransferConfirmed(false)
+    }
   }
 
   function rows(title: string, list: RowView[], showActions: boolean) {
@@ -137,51 +186,72 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
               <p className="mt-1 text-xs text-muted-foreground">
                 {row.businessName} · {day(row.effectiveFrom)} to {day(row.effectiveTo)} · {row.stateWords}
               </p>
-              {showActions && canAssign && (
+              {showActions && ((row.role === 'FRANCHISE_OWNER' && canManageFranchise) || (row.role !== 'FRANCHISE_OWNER' && canAssign)) && (
                 <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                   {confirming === 'end-' + row.id ? (
-                    <>
-                      <p className="text-xs text-foreground">End this assignment now? The person loses access and keeps their history.</p>
-                      <Button className="min-h-11 w-full sm:w-auto" onClick={() => endAssignment(row)} disabled={busy !== null}>
-                        Yes, end it
-                      </Button>
-                      <Button variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => setConfirming(null)} disabled={busy !== null}>
-                        Cancel
-                      </Button>
-                    </>
+                    <div className="w-full flex flex-col gap-3">
+                      <p className="text-sm text-foreground">{row.role === 'FRANCHISE_OWNER' ? 'Suspend this owner’s access to the franchise location? Their ownership history and business records stay.' : 'End this assignment now? The person loses access and keeps their history.'}</p>
+                      {row.role === 'FRANCHISE_OWNER' && (
+                        <>
+                          <div>
+                            <Label htmlFor={'end-reason-' + row.id}>Reason for suspension</Label>
+                            <Input id={'end-reason-' + row.id} value={endReason} onChange={(event) => setEndReason(event.target.value)} maxLength={1000} className="mt-1 min-h-11 text-base" />
+                          </div>
+                          <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+                            <input type="checkbox" checked={endConfirmed} onChange={(event) => setEndConfirmed(event.target.checked)} />
+                            I understand this removes their access but does not delete their history.
+                          </label>
+                        </>
+                      )}
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <Button className="min-h-11 w-full sm:w-auto" onClick={() => endAssignment(row)} disabled={busy !== null}>
+                          {row.role === 'FRANCHISE_OWNER' ? 'Confirm suspension' : 'Yes, end it'}
+                        </Button>
+                        <Button variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => setConfirming(null)} disabled={busy !== null}>
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
                   ) : confirming === 'transfer-' + row.id ? (
-                    <div className="w-full space-y-2">
+                    <div className="w-full flex flex-col gap-3">
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <div>
-                          <Label htmlFor={'to-' + row.id}>Moving to</Label>
+                          <Label htmlFor={'to-' + row.id}>{row.role === 'FRANCHISE_OWNER' ? 'New franchise owner' : 'Moving to'}</Label>
                           <select
                             id={'to-' + row.id}
                             value={transferTo}
                             onChange={(event) => setTransferTo(event.target.value)}
                             className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 text-base"
                           >
-                            <option value="">Choose a location</option>
-                            {locations
-                              .filter((location) => location.businessId !== row.businessId)
-                              .map((location) => (
-                                <option key={location.businessId} value={location.businessId}>
-                                  {location.name ?? 'A location'}
-                                </option>
-                              ))}
+                            <option value="">{row.role === 'FRANCHISE_OWNER' ? 'Choose an owner' : 'Choose a location'}</option>
+                            {row.role === 'FRANCHISE_OWNER'
+                              ? people.filter((person) => franchiseOwnerIds.includes(person.id) && person.id !== row.userId).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)
+                              : locations.filter((location) => location.businessId !== row.businessId).map((location) => <option key={location.businessId} value={location.businessId}>{location.name ?? 'A location'}</option>)}
                           </select>
                         </div>
                         <div>
-                          <Label htmlFor={'date-' + row.id}>From</Label>
+                          <Label htmlFor={'date-' + row.id}>Effective date</Label>
                           <Input id={'date-' + row.id} type="date" value={transferDate} onChange={(event) => setTransferDate(event.target.value)} className="mt-1 min-h-11 text-base" />
                         </div>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        The old assignment ends on that date and a new one starts the same day. Their history at both
-                        locations stays.
-                      </p>
+                      {row.role === 'FRANCHISE_OWNER' ? (
+                        <>
+                          <div>
+                            <Label htmlFor={'transfer-reason-' + row.id}>Reason for transfer</Label>
+                            <Input id={'transfer-reason-' + row.id} value={transferReason} onChange={(event) => setTransferReason(event.target.value)} maxLength={1000} className="mt-1 min-h-11 text-base" />
+                          </div>
+                          <p className="text-sm text-muted-foreground">The current owner loses access from this date. The new owner takes over, and the previous owner and all business records remain in the history.</p>
+                          <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+                            <input type="checkbox" checked={transferConfirmed} onChange={(event) => setTransferConfirmed(event.target.checked)} />
+                            I confirm this ownership transfer and its effective date.
+                          </label>
+                        </>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">The old assignment ends on that date and a new one starts the same day. Their history at both locations stays.</p>
+                      )}
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <Button className="min-h-11 w-full sm:w-auto" onClick={() => transfer(row)} disabled={busy !== null}>
-                          Confirm transfer
+                          {row.role === 'FRANCHISE_OWNER' ? 'Confirm ownership transfer' : 'Confirm transfer'}
                         </Button>
                         <Button variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => setConfirming(null)} disabled={busy !== null}>
                           Cancel
@@ -190,11 +260,11 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
                     </div>
                   ) : (
                     <>
-                      <Button variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => setConfirming('transfer-' + row.id)}>
-                        Move to another location
+                      <Button variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => { setConfirming('transfer-' + row.id); setTransferTo(''); setTransferReason(''); setTransferConfirmed(false) }}>
+                        {row.role === 'FRANCHISE_OWNER' ? 'Transfer ownership' : 'Move to another location'}
                       </Button>
-                      <Button variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => setConfirming('end-' + row.id)}>
-                        End assignment
+                      <Button variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => { setConfirming('end-' + row.id); setEndReason(''); setEndConfirmed(false) }}>
+                        {row.role === 'FRANCHISE_OWNER' ? 'Suspend franchise access' : 'End assignment'}
                       </Button>
                     </>
                   )}
@@ -214,7 +284,7 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
         <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-foreground">{error}</p>
       )}
 
-      {canAssign && (
+      {(canAssign || canManageFranchise) && (
         <section aria-labelledby="add-assignment" className="rounded-xl border border-border bg-[var(--dash-surface)] p-4 sm:p-5">
           <h2 id="add-assignment" className="text-sm font-semibold text-foreground">Assign somebody to a location</h2>
           <form className="mt-3 space-y-3" onSubmit={assign}>
@@ -223,7 +293,7 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
                 <Label htmlFor="assign-person">Person</Label>
                 <select id="assign-person" value={personId} onChange={(event) => setPersonId(event.target.value)} className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 text-base">
                   <option value="">Choose a person</option>
-                  {people.map((person) => (
+                  {assignablePeople.map((person) => (
                     <option key={person.id} value={person.id}>{person.name}</option>
                   ))}
                 </select>
@@ -239,8 +309,8 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
               </div>
               <div>
                 <Label htmlFor="assign-role">Role there</Label>
-                <select id="assign-role" value={role} onChange={(event) => setRole(event.target.value)} className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 text-base">
-                  {ROLES.map((item) => (
+                <select id="assign-role" value={role} onChange={(event) => { setRole(event.target.value); setFranchiseConfirmed(false) }} className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 text-base">
+                  {assignableRoles.map((item) => (
                     <option key={item.value} value={item.value}>{item.label}</option>
                   ))}
                 </select>
@@ -256,7 +326,16 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
                 </div>
               </div>
             </div>
-            <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={busy !== null}>
+            {role === 'FRANCHISE_OWNER' && (
+              <div className="rounded-lg border border-border p-3">
+                <p className="text-sm text-foreground">This gives the selected, active franchise owner access to manage this location. Only one franchise owner can hold the location at a time.</p>
+                <label className="mt-2 flex min-h-11 items-center gap-2 text-sm text-foreground">
+                  <input type="checkbox" checked={franchiseConfirmed} onChange={(event) => setFranchiseConfirmed(event.target.checked)} />
+                  I confirm this person should control the selected location from the start date.
+                </label>
+              </div>
+            )}
+            <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={busy !== null || (role === 'FRANCHISE_OWNER' && !franchiseConfirmed)}>
               {busy === 'assign' ? 'Saving…' : 'Add the assignment'}
             </Button>
           </form>

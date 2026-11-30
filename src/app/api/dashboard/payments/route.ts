@@ -12,7 +12,8 @@ export async function GET(request: Request) {
     const user = session?.user
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     if (user.role === 'CUSTOMER') return NextResponse.json({ error: 'Staff access required' }, { status: 403 })
-    const businessId = user.businessId!
+    const businessId = user.businessId
+    if (!businessId) return NextResponse.json({ error: 'Business access required' }, { status: 403 })
 
     const settings = await getPosSettings(businessId)
     if (!settings.enabled) return NextResponse.json({ payments: [], posEnabled: false })

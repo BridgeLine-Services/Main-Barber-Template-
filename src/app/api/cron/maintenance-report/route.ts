@@ -24,6 +24,7 @@ import { checkLiveAdvisories } from '@/lib/platform-reliability/live-advisories'
 import { summariseAdvisories } from '@/lib/platform-reliability/advisory-monitor'
 import { checkLiveUpdates } from '@/lib/platform-reliability/live-updates'
 import { buildUpdatePlan } from '@/lib/platform-reliability/update-plan'
+import { saveMaintenanceReportSnapshot } from '@/lib/platform-reliability/report-snapshot-store'
 
 const CHECK_TO_STATE: Record<string, ReportState> = {
   ok: 'healthy',
@@ -125,7 +126,8 @@ export async function GET(req: NextRequest) {
       failedRepairs,
     })
 
-    return NextResponse.json({ report, markdown: renderReportMarkdown(report) })
+    const saved = await saveMaintenanceReportSnapshot(report)
+    return NextResponse.json({ report, markdown: renderReportMarkdown(report), snapshotId: saved.id, persisted: true })
   } catch (error) {
     console.error('[cron] maintenance report failed', error)
     return NextResponse.json({ error: 'The maintenance report could not be built.' }, { status: 500 })

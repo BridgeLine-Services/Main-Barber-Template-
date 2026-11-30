@@ -11,7 +11,8 @@ export async function GET() {
     const session = await getServerSession(authOptions)
     if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     if (session.user.role === 'CUSTOMER') return NextResponse.json({ error: 'Staff access required' }, { status: 403 })
-    const settings = await getPosSettings(session.user.businessId!)
+    if (!session.user.businessId) return NextResponse.json({ error: 'Business access required' }, { status: 403 })
+    const settings = await getPosSettings(session.user.businessId)
     return NextResponse.json({
       settings: { ...settings, tipPresets: tipPresets(settings) },
       stripeConfigured: stripeConfigured(),
@@ -32,6 +33,7 @@ export async function PATCH(request: Request) {
     if (!canManageSettings(session.user.role)) {
       return NextResponse.json({ error: 'Forbidden — owner access required' }, { status: 403 })
     }
+    if (!session.user.businessId) return NextResponse.json({ error: 'Business access required' }, { status: 403 })
     const body = (await request.json()) as Record<string, unknown>
     const current = await getPosSettings(session.user.businessId!)
 
@@ -76,7 +78,7 @@ export async function PATCH(request: Request) {
     }
 
     const settings = await prisma.paymentSettings.update({
-      where: { businessId: session.user.businessId! },
+      where: { businessId: session.user.businessId },
       data,
     })
     void current

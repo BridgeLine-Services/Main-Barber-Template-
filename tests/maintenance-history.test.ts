@@ -37,12 +37,12 @@ const ROOT = join(__dirname, '..')
 /** A deliberately fake key, assembled at runtime so the file holds no key-shaped literal. */
 const FAKE_KEY = ['sk', 'live', '9f2b8c7d6e5a4b3c2d1e0f9a'].join('_')
 
-// ─── It is not enabled, and it says so ─────────────────────────────────────
+// ─── An unavailable table is reported honestly ─────────────────────────────
 
 const availability = historyAvailability()
-ok('history reports itself as not enabled before the table is read', availability.enabled === false)
-ok('history explains why in plain words', /approval is needed/i.test(availability.reason), availability.reason)
-ok('history says it only adds a record of repairs', /does not change/i.test(availability.reason))
+ok('history reports itself unavailable before the table is readable', availability.enabled === false)
+ok('history explains that the migration is not applied', /migration has not been applied/i.test(availability.reason), availability.reason)
+ok('history says the migration leaves existing business data unchanged', /without changing existing business data/i.test(availability.reason))
 ok('history never claims to be working before the read', !availability.enabled)
 
 const ready = historyAvailability({ tableReady: true })
@@ -295,7 +295,9 @@ async function storeChecks() {
   ok('probe rows are cleaned up', !after.some((r) => r.actionKey.startsWith('probe-')))
 }
 
-storeChecks()
+(process.env.DATABASE_URL ? storeChecks() : Promise.resolve().then(() => {
+  console.log('  SKIP store checks: DATABASE_URL is not configured; CI runs these against its disposable database')
+}))
   .catch((error) => {
     failed++
     console.log(`  FAIL store checks threw: ${error instanceof Error ? error.message : String(error)}`)

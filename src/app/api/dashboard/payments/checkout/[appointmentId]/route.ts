@@ -24,7 +24,8 @@ async function guard(appointmentId: string): Promise<Guard> {
   const user = session?.user
   if (!user) return { ok: false, error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
   if (user.role === 'CUSTOMER') return { ok: false, error: NextResponse.json({ error: 'Staff access required' }, { status: 403 }) }
-  const businessId = user.businessId!
+  const businessId = user.businessId
+  if (!businessId) return { ok: false, error: NextResponse.json({ error: 'Business access required' }, { status: 403 }) }
 
   // Feature gate: a shop that has online payments switched off must not start a card
   // payment through the API. No Payment row exists until this passes.
