@@ -10,6 +10,8 @@ import {
 } from '@/lib/organization/invitation-delivery'
 import { buildConfigAuditEntry } from '@/lib/organization/config-audit'
 import { organizationReportDeliveryRetry } from '@/lib/organization/report-delivery'
+import { announcementDeliveryRetry } from '@/lib/organization/announcement-channels'
+import { canReceiveAnnouncementEmail, canReceiveAnnouncementSms } from '@/lib/organization/staff-sms-consent'
 
 type EmailMessage = { from: string; to: string; subject: string; text: string; html?: string }
 type EmailSender = (message: EmailMessage) => Promise<{ messageId?: string } | void>
@@ -69,7 +71,13 @@ function getTransporter() {
  * so concurrent cron invocations cannot send the same row. */
 export async function processDueNotifications(
   limit = 50,
-  dependencies: { sendEmail?: EmailSender; notificationIds?: string[]; notificationType?: 'ORGANIZATION_INVITATION' | 'ORGANIZATION_REPORT' } = {},
+  dependencies: {
+    sendEmail?: EmailSender
+    sendSms?: typeof sendSms
+    canReceiveAnnouncementSms?: typeof canReceiveAnnouncementSms
+    notificationIds?: string[]
+    notificationType?: 'ORGANIZATION_INVITATION' | 'ORGANIZATION_REPORT' | 'ORGANIZATION_ANNOUNCEMENT'
+  } = {},
 ) {
   const now = new Date()
 
@@ -77,18 +85,36 @@ export async function processDueNotifications(
   // in PROCESSING forever. Re-queue claims that have gone stale so the
   // notification is retried on the next cron run instead of being lost.
   const staleCutoff = new Date(now.getTime() - 15 * 60 * 1000)
-  const requeued = await prisma.notificationLog.updateMany({
-    where: {
-      status: 'PROCESSING',
-      updatedAt: { lt: staleCutoff },
-      sentAt: null,
-      ...(dependencies.notificationIds ? { id: { in: dependencies.notificationIds } } : {}),
-      ...(dependencies.notificationType ? { type: dependencies.notificationType } : {}),
-    },
-    data: { status: 'PENDING' },
-  })
-  if (requeued.count > 0) {
-    console.warn(`[notification-worker] re-queued ${requeued.count} stale PROCESSING notification(s)`)
+  const staleWhere = {
+    status: 'PROCESSING' as const,
+    updatedAt: { lt: staleCutoff },
+    sentAt: null,
+    ...(dependencies.notificationIds ? { id: { in: dependencies.notificationIds } } : {}),
+  }
+  const uncertainAnnouncements = !dependencies.notificationType || dependencies.notificationType === 'ORGANIZATION_ANNOUNCEMENT'
+    ? await prisma.notificationLog.updateMany({
+        where: { ...staleWhere, type: 'ORGANIZATION_ANNOUNCEMENT' },
+        data: {
+          status: 'FAILED',
+          errorMessage: 'The worker stopped before delivery could be confirmed; review before retrying.',
+          failureReason: 'The worker stopped before delivery could be confirmed; review before retrying.',
+        },
+      })
+    : { count: 0 }
+  const requeued = dependencies.notificationType === 'ORGANIZATION_ANNOUNCEMENT'
+    ? { count: 0 }
+    : await prisma.notificationLog.updateMany({
+        where: {
+          ...staleWhere,
+          ...(dependencies.notificationType ? { type: dependencies.notificationType } : { type: { not: 'ORGANIZATION_ANNOUNCEMENT' } }),
+        },
+        data: { status: 'PENDING' },
+      })
+  if (requeued.count > 0 || uncertainAnnouncements.count > 0) {
+    console.warn(
+      `[notification-worker] re-queued ${requeued.count} stale notification(s); ` +
+      `${uncertainAnnouncements.count} announcement delivery outcome(s) need review`,
+    )
   }
 
   const pending = await prisma.notificationLog.findMany({
@@ -158,6 +184,17 @@ export async function processDueNotifications(
       }
     }
 
+    if (notification.type === 'ORGANIZATION_ANNOUNCEMENT' &&
+      (!notification.businessId || !notification.recipientUserId || !channelAllowed.has(notification.businessId))) {
+      const message = 'The recipient or shop configuration could not be verified.'
+      await prisma.notificationLog.update({
+        where: { id: row.id },
+        data: { status: 'FAILED', errorMessage: message, failureReason: message },
+      })
+      failed++
+      continue
+    }
+
     // Honour the shop's channel switches before any provider is called.
     const allowed = notification.businessId ? channelAllowed.get(notification.businessId) : undefined
     if (allowed) {
@@ -172,23 +209,62 @@ export async function processDueNotifications(
               : 'Emails are switched off for this shop',
           },
         })
+        failed++
         continue
       }
     }
     try {
-      if ((notification.channel === 'SMS' &&
-          (!notification.customer || notification.customer.smsOptedOutAt ||
-            (notification.type === 'MARKETING_CAMPAIGN' ? !notification.customer.marketingSmsConsent : !notification.customer.smsConsent))) ||
-        (notification.type === 'MARKETING_CAMPAIGN' && notification.channel === 'EMAIL' && notification.customer?.emailOptOut)) {
+      const customerSmsConsentMissing = notification.channel === 'SMS' &&
+        notification.type !== 'ORGANIZATION_ANNOUNCEMENT' &&
+        (!notification.customer || notification.customer.smsOptedOutAt ||
+          (notification.type === 'MARKETING_CAMPAIGN' ? !notification.customer.marketingSmsConsent : !notification.customer.smsConsent))
+      const marketingEmailOptedOut = notification.type === 'MARKETING_CAMPAIGN' &&
+        notification.channel === 'EMAIL' && notification.customer?.emailOptOut
+      if (customerSmsConsentMissing || marketingEmailOptedOut) {
         await prisma.notificationLog.update({ where: { id: row.id }, data: { status: 'FAILED', failureReason: 'Consent withdrawn before delivery' } })
+        failed++
         continue
       }
-      if (notification.channel === 'SMS') {
-        if (!isTwilioConfigured()) {
-          await prisma.notificationLog.update({ where: { id: row.id }, data: { status: 'FAILED', errorMessage: 'SMS notifications are not configured', failureReason: 'SMS notifications are not configured' } }) // perf-ok: bounded claim-and-send worker (take: limit); per-row CAS is required for claim semantics
+      if (notification.type === 'ORGANIZATION_ANNOUNCEMENT') {
+        const businessId = notification.businessId
+        const staffUserId = notification.recipientUserId
+        if (!businessId || !staffUserId) {
+          const message = 'The recipient or shop configuration could not be verified.'
+          await prisma.notificationLog.update({
+            where: { id: row.id },
+            data: { status: 'FAILED', errorMessage: message, failureReason: message },
+          })
+          failed++
           continue
         }
-        const result = await sendSms(notification.recipient, notification.content || '')
+
+        const recipientCheck = notification.channel === 'SMS'
+          ? await (dependencies.canReceiveAnnouncementSms ?? canReceiveAnnouncementSms)({
+              businessId,
+              staffUserId,
+              phone: notification.recipient,
+            })
+          : await canReceiveAnnouncementEmail({
+              businessId,
+              staffUserId,
+              email: notification.recipient,
+            })
+        if (!recipientCheck.allowed) {
+          await prisma.notificationLog.update({
+            where: { id: row.id },
+            data: { status: 'FAILED', errorMessage: recipientCheck.reason, failureReason: recipientCheck.reason },
+          })
+          failed++
+          continue
+        }
+      }
+      if (notification.channel === 'SMS') {
+        if (!dependencies.sendSms && !isTwilioConfigured()) {
+          await prisma.notificationLog.update({ where: { id: row.id }, data: { status: 'FAILED', errorMessage: 'SMS notifications are not configured', failureReason: 'SMS notifications are not configured' } }) // perf-ok: bounded claim-and-send worker (take: limit); per-row CAS is required for claim semantics
+          failed++
+          continue
+        }
+        const result = await (dependencies.sendSms ?? sendSms)(notification.recipient, notification.content || '')
         if (!result.success) throw new Error(result.error || 'SMS delivery failed')
         await prisma.notificationLog.update({ where: { id: row.id }, data: { status: 'SENT', sentAt: new Date(), providerMessageId: result.messageId || null } }) // perf-ok: bounded claim-and-send worker (take: limit); per-row CAS is required for claim semantics
       } else {
@@ -209,8 +285,8 @@ export async function processDueNotifications(
               'FAILED',
               emailIssue,
             )
-            failed++
           }
+          failed++
           continue
         }
         const from = getSmtpFromAddress()
@@ -265,6 +341,21 @@ export async function processDueNotifications(
       }
       sent++
     } catch (error) {
+      if (notification.type === 'ORGANIZATION_ANNOUNCEMENT') {
+        const retry = announcementDeliveryRetry(notification.attemptCount)
+        await prisma.notificationLog.update({
+          where: { id: row.id },
+          data: {
+            status: retry.retryAt ? 'PENDING' : 'FAILED',
+            scheduledAt: retry.retryAt ?? notification.scheduledAt,
+            errorMessage: retry.message,
+            failureReason: retry.message,
+          },
+        })
+        if (retry.retryAt) retrying++
+        else failed++
+        continue
+      }
       if (notification.type === 'ORGANIZATION_REPORT') {
         const retry = organizationReportDeliveryRetry(notification.attemptCount, error)
         const status = retry.retryAt ? 'PENDING' : 'FAILED'

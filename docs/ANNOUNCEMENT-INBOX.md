@@ -1,6 +1,6 @@
 # The organization announcement inbox
 
-Updated 2026-11-30. This documents the organization announcement inbox, employee groups, recipient review, and queued delivery. Email uses the existing notification worker; SMS remains disabled by default.
+Updated 2026-11-30. This documents the organization announcement inbox, employee groups, recipient review, and queued delivery. Email uses the existing notification worker; SMS remains disabled by default and requires a current, shop-specific staff opt-in when enabled.
 
 ## What a person sees
 
@@ -28,8 +28,12 @@ than shown an error.
    a unique idempotency key.
 5. The announcement, recipient snapshot, and audit record commit before outbound notifications
    are queued. A queue failure is returned as a warning and does not undo in-app publication.
-   Email is only reported as queued; the existing worker records SENT only after provider
-   acceptance. No SMS is queued while SMS remains disabled.
+   Email and SMS are only reported as queued; the existing worker records SENT only after
+   provider acceptance. At send time it rechecks active membership, current location assignment,
+   and the recipient address; SMS also rechecks the shop-specific consent and recorded phone.
+   Provider exceptions use bounded exponential backoff (four attempts maximum). A stale
+   in-progress announcement is marked for review rather than automatically resent, because the
+   provider may have accepted it before the worker stopped.
 
 ## Read status
 
@@ -53,7 +57,10 @@ members stay visible for cleanup but are excluded from new sends.
 
 Migration `20261130120000_organization_employee_groups_and_announcement_snapshots` adds
 those two tables plus `OrganizationAnnouncement.recipientUserIds` and `idempotencyKey`.
-It preserves existing announcements, records, and read receipts. Migration status still
+Migration `20261130140000_announcement_staff_delivery_safety` adds an optional staff-user link
+to queued notification records so the worker can revalidate recipients at send time; deleting a
+staff account clears only that link, not the delivery history. Both migrations preserve existing
+announcements and read receipts. Migration status still
 must be verified independently in each environment; this workspace has no usable
 `DATABASE_URL`, so no applied/pending state is claimed. Production RLS is not enabled here.
 
@@ -68,9 +75,9 @@ test database.
 
 ## Current boundaries and decisions
 
-- In-app announcements remain the inbox source of truth. Eligible emails are queued through
-  the notification worker. SMS is disabled in the current configuration and no texts are
-  queued; any future enablement must still require explicit employee consent.
+- In-app announcements remain the inbox source of truth. Email and SMS use the existing
+  notification worker. SMS stays off when no provider is configured or no selected shop
+  enables the channel; when enabled, current shop-specific employee consent is still required.
 - The sidebar unread count scopes location audiences to the viewer's accessible locations
   and group audiences to the saved recipient snapshot. Database errors suppress the badge
   rather than displaying a false zero.

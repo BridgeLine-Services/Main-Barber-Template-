@@ -143,10 +143,6 @@ export async function resolveAnnouncementRecipients(input: ResolveInput): Promis
     else if (emailBusinessId) email.push({ userId: member.userId, name, email: address, phone: null, businessId: emailBusinessId })
     else excluded.push({ userId: member.userId, name, reason: 'email-disabled', explanation: 'Email notifications are switched off for their chosen location.' })
 
-    const consent = await staffConsentDetail(member.userId, 'ORGANIZATION_ANNOUNCEMENT')
-    if (consent.state !== 'granted' || !consent.phone) {
-      excluded.push({ userId: member.userId, name, reason: 'no-sms-consent', explanation: 'They have not agreed to receive work announcements by text.' })
-    }
     const smsBusinessId = assignedBusinessIds.find((id) => {
       const business = businessById.get(id)
       return business && isFeatureEnabled(business, 'smsNotifications')
@@ -155,7 +151,16 @@ export async function resolveAnnouncementRecipients(input: ResolveInput): Promis
       excluded.push({ userId: member.userId, name, reason: 'sms-disabled', explanation: SMS_OFF_EXPLANATION })
       continue
     }
-    if (consent.state !== 'granted' || !consent.phone) continue
+    const consent = await staffConsentDetail(
+      member.userId,
+      'ORGANIZATION_ANNOUNCEMENT',
+      prisma,
+      smsBusinessId,
+    )
+    if (consent.state !== 'granted' || !consent.phone) {
+      excluded.push({ userId: member.userId, name, reason: 'no-sms-consent', explanation: 'They have not agreed to receive work announcements by text at this location.' })
+      continue
+    }
     sms.push({ userId: member.userId, name, email: address, phone: consent.phone, businessId: smsBusinessId })
   }
 
@@ -166,6 +171,21 @@ export interface QueueResult {
   queued: number
   skipped: number
   error: string | null
+}
+
+export const MAX_ANNOUNCEMENT_DELIVERY_ATTEMPTS = 4
+
+/** Exponential backoff for provider failures; policy/configuration failures are terminal. */
+export function announcementDeliveryRetry(attemptCount: number, now = new Date()) {
+  const attempts = Number.isFinite(attemptCount) ? Math.floor(attemptCount) : 0
+  if (attempts < 1 || attempts >= MAX_ANNOUNCEMENT_DELIVERY_ATTEMPTS) {
+    return { retryAt: null, message: 'The announcement could not be delivered by the provider.' }
+  }
+  const delayMinutes = Math.min(15, 2 ** (attempts - 1))
+  return {
+    retryAt: new Date(now.getTime() + delayMinutes * 60_000),
+    message: 'The announcement could not be delivered by the provider.',
+  }
 }
 
 /**
@@ -210,6 +230,7 @@ export async function queueAnnouncementDelivery(input: {
           // Set so the shop's own email and text switches are honoured by the worker
           // rather than bypassed by a row with no tenant.
           businessId: row.businessId || input.businessId,
+          recipientUserId: row.userId,
           channel: row.channel,
           recipient: row.recipient,
           subject: input.title,

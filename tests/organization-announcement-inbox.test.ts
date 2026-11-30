@@ -26,6 +26,7 @@ import {
   type ViewerScope,
 } from '../src/lib/organization/announcement-inbox'
 import { unreadAnnouncementCountWhere } from '../src/lib/organization/announcement-delivery'
+import { announcementDeliveryRetry, MAX_ANNOUNCEMENT_DELIVERY_ATTEMPTS } from '../src/lib/organization/announcement-channels'
 import type { LocationRef } from '../src/lib/organization/announcements'
 
 let passed = 0
@@ -37,6 +38,15 @@ function ok(name: string, condition: boolean, detail = '') {
 }
 
 const ORG = 'org-1'
+const retryBase = new Date('2026-11-30T12:00:00.000Z')
+const firstRetry = announcementDeliveryRetry(1, retryBase)
+const secondRetry = announcementDeliveryRetry(2, retryBase)
+const thirdRetry = announcementDeliveryRetry(3, retryBase)
+const exhaustedRetry = announcementDeliveryRetry(MAX_ANNOUNCEMENT_DELIVERY_ATTEMPTS, retryBase)
+ok('first announcement provider failure retries after one minute', firstRetry.retryAt?.getTime() === retryBase.getTime() + 60_000)
+ok('second announcement provider failure backs off to two minutes', secondRetry.retryAt?.getTime() === retryBase.getTime() + 2 * 60_000)
+ok('third announcement provider failure backs off to four minutes', thirdRetry.retryAt?.getTime() === retryBase.getTime() + 4 * 60_000)
+ok('announcement provider retries stop at the configured attempt limit', exhaustedRetry.retryAt === null)
 
 /** Two open shops in the West, one open shop in the East, one closed shop in the West. */
 const LOCATIONS: LocationRef[] = [
@@ -365,6 +375,8 @@ ok('the page checks the send capability before offering the form', page.includes
 ok('the page never injects announcement HTML', !page.includes('dangerouslySetInnerHTML') && !inbox.includes('dangerouslySetInnerHTML'))
 ok('the announcement body is rendered as text', inbox.includes('whitespace-pre-line'))
 ok('announcement publishing uses the existing queued-delivery helper', /queueAnnouncementDelivery/.test(delivery))
+ok('SMS availability is resolved from server provider configuration', delivery.includes('smsEnabled: isTwilioConfigured()'))
+ok('publishing queues the server-reviewed SMS availability', delivery.includes('smsEnabled: preview.smsEnabled'))
 const publishTransactionEnd = delivery.indexOf('\n  } catch {', delivery.indexOf('created = await prisma.$transaction'))
 const outboundQueueStart = delivery.indexOf('const queue = await queueAnnouncementDelivery')
 ok('the in-app announcement commits before outbound notifications are queued', publishTransactionEnd >= 0 && outboundQueueStart > publishTransactionEnd)

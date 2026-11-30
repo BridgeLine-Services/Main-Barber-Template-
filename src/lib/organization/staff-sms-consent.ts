@@ -81,11 +81,12 @@ export async function staffConsentDetail(
   staffUserId: string,
   category: StaffConsentCategory = 'ORGANIZATION_ANNOUNCEMENT',
   client: Prisma.TransactionClient | typeof prisma = prisma,
+  businessId?: string,
 ): Promise<{ state: StaffConsentState; phone: string | null }> {
-  const state = await staffConsentState(staffUserId, category, client)
+  const state = await staffConsentState(staffUserId, category, client, businessId)
   if (state !== 'granted') return { state, phone: null }
   const granted = await client.staffSmsConsent.findFirst({
-    where: { staffUserId, category, action: { in: ['GRANTED', 'RE_GRANTED'] } },
+    where: { staffUserId, category, ...(businessId ? { businessId } : {}), action: { in: ['GRANTED', 'RE_GRANTED'] } },
     orderBy: { createdAt: 'desc' },
     select: { phone: true },
   })
@@ -97,9 +98,10 @@ export async function staffConsentState(
   staffUserId: string,
   category: StaffConsentCategory = 'ORGANIZATION_ANNOUNCEMENT',
   client: Prisma.TransactionClient | typeof prisma = prisma,
+  businessId?: string,
 ): Promise<StaffConsentState> {
   const latest = await client.staffSmsConsent.findFirst({
-    where: { staffUserId, category },
+    where: { staffUserId, category, ...(businessId ? { businessId } : {}) },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: { action: true },
   })
@@ -110,7 +112,7 @@ export async function staffConsentState(
   // only ever replied START has never consented, and calling that "withdrawn" would imply
   // they once agreed. The distinction matters because it is what the audit trail is for.
   const everGranted = await client.staffSmsConsent.count({
-    where: { staffUserId, category, action: { in: ['GRANTED', 'RE_GRANTED'] } },
+    where: { staffUserId, category, ...(businessId ? { businessId } : {}), action: { in: ['GRANTED', 'RE_GRANTED'] } },
   })
   return everGranted > 0 ? 'withdrawn' : 'never_given'
 }
@@ -121,7 +123,7 @@ export async function grantStaffConsent(input: RecordConsentInput) {
   const phone = normalizeStaffPhone(input.phone)
   const category = input.category ?? 'ORGANIZATION_ANNOUNCEMENT'
 
-  const previous = await staffConsentState(input.staffUserId, category)
+  const previous = await staffConsentState(input.staffUserId, category, prisma, input.businessId)
   const action = previous === 'withdrawn' ? 'RE_GRANTED' : 'GRANTED'
 
   return prisma.staffSmsConsent.create({
@@ -196,7 +198,7 @@ export async function applyCarrierKeyword(input: {
     return { state: 'withdrawn' as const, granted: false }
   }
 
-  const state = await staffConsentState(input.staffUserId, category)
+  const state = await staffConsentState(input.staffUserId, category, prisma, input.businessId)
   // Recorded, but the resulting state is whatever it already was: START cannot create consent.
   await prisma.staffSmsConsent.create({
     data: {
@@ -217,37 +219,87 @@ export async function applyCarrierKeyword(input: {
  * Whether an announcement may be texted to this person. Every condition is required, and a
  * missing one answers no rather than being assumed.
  */
+async function currentAnnouncementStaff(input: {
+  businessId: string
+  staffUserId: string
+}): Promise<{ allowed: boolean; reason: string; email: string | null }> {
+  const location = await prisma.organizationLocation.findUnique({
+    where: { businessId: input.businessId },
+    select: { organizationId: true, status: true },
+  })
+  if (!location?.organizationId || location.status === 'closed') {
+    return { allowed: false, reason: 'This shop is not an active organization location.', email: null }
+  }
+
+  const [member, account] = await Promise.all([
+    prisma.organizationMember.findFirst({
+      where: { userId: input.staffUserId, organizationId: location.organizationId },
+      select: { id: true, status: true },
+    }),
+    prisma.user.findUnique({ where: { id: input.staffUserId }, select: { email: true, isActive: true } }),
+  ])
+  if (!member || member.status !== 'ACTIVE') {
+    return { allowed: false, reason: 'Organization membership is not active.', email: null }
+  }
+  if (!account?.isActive) return { allowed: false, reason: 'The staff account is not active.', email: null }
+
+  const now = new Date()
+  const assignment = await prisma.staffLocationAssignment.findFirst({
+    where: {
+      organizationId: location.organizationId,
+      businessId: input.businessId,
+      userId: input.staffUserId,
+      effectiveFrom: { lte: now },
+      OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }],
+    },
+    select: { id: true },
+  })
+  if (!assignment) {
+    return { allowed: false, reason: 'The staff member is no longer assigned to this shop.', email: null }
+  }
+
+  return { allowed: true, reason: 'Staff membership and location assignment are current.', email: account.email }
+}
+
+export async function canReceiveAnnouncementEmail(input: {
+  businessId: string
+  staffUserId: string
+  email: string
+}): Promise<{ allowed: boolean; reason: string }> {
+  const staff = await currentAnnouncementStaff(input)
+  if (!staff.allowed) return staff
+  if (!staff.email || staff.email.trim().toLowerCase() !== input.email.trim().toLowerCase()) {
+    return { allowed: false, reason: 'The staff email changed after the announcement was queued.' }
+  }
+  return { allowed: true, reason: 'The staff email, membership and location assignment are current.' }
+}
+
 export async function canReceiveAnnouncementSms(input: {
   businessId: string
   staffUserId: string
   phone?: string | null
 }): Promise<{ allowed: boolean; reason: string }> {
-  const state = await staffConsentState(input.staffUserId, 'ORGANIZATION_ANNOUNCEMENT')
-  if (state !== 'granted') {
-    return { allowed: false, reason: 'No current SMS consent from this staff member.' }
+  const consent = await staffConsentDetail(
+    input.staffUserId,
+    'ORGANIZATION_ANNOUNCEMENT',
+    prisma,
+    input.businessId,
+  )
+  if (consent.state !== 'granted' || !consent.phone) {
+    return { allowed: false, reason: 'No current SMS consent for this shop.' }
   }
-  // The organization is reached through the shop's location link, which is the single
-  // place that records which organization a shop belongs to.
-  const location = await prisma.organizationLocation.findUnique({
-    where: { businessId: input.businessId },
-    select: { organizationId: true },
-  })
-  if (!location?.organizationId) {
-    return { allowed: false, reason: 'This shop is not part of an organization.' }
-  }
-  const member = await prisma.organizationMember.findFirst({
-    where: { userId: input.staffUserId, organizationId: location.organizationId },
-    select: { id: true, status: true },
-  })
-  if (!member) return { allowed: false, reason: 'Not a member of this organization.' }
-  if (member.status !== 'ACTIVE') return { allowed: false, reason: 'Membership is not active.' }
 
-  const phone = String(input.phone ?? '').trim()
-  if (!phone) return { allowed: false, reason: 'No phone number on file.' }
+  let phone: string
   try {
-    normalizeStaffPhone(phone)
+    phone = normalizeStaffPhone(input.phone)
+    if (normalizeStaffPhone(consent.phone) !== phone) {
+      return { allowed: false, reason: 'The phone number changed after consent was recorded.' }
+    }
   } catch {
     return { allowed: false, reason: 'The phone number on file is not usable.' }
   }
-  return { allowed: true, reason: 'Consent, membership and phone number all check out.' }
+
+  const staff = await currentAnnouncementStaff(input)
+  if (!staff.allowed) return staff
+  return { allowed: true, reason: 'Consent, assignment, membership and phone number all check out.' }
 }

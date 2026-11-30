@@ -63,7 +63,7 @@ export async function GET() {
     announcements: inbox.items,
     emptyState: emptyStateMessage(viewer, inbox.deliveredToOrganization),
     delivery: 'in-app-and-queued-email',
-    deliveryNote: 'Announcements appear in this inbox. Eligible email is queued; SMS is disabled by default.',
+    deliveryNote: 'Announcements appear in this inbox. Email is queued when enabled; SMS requires a configured provider, an enabled shop, and explicit staff consent.',
   })
 }
 
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
       explanation: preview.explanation,
       counts: preview.counts,
       exclusions: preview.exclusions,
-      smsEnabled: false,
+      smsEnabled: preview.smsEnabled,
     })
   }
 

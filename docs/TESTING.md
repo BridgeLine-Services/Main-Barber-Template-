@@ -252,8 +252,11 @@ setting is dropped.
 ### Organization announcements and client-copy rehearsal
 
 Template CI runs `npm run test:announcements` without email/SMS credentials. It verifies
-server-resolved audiences, cross-location visibility, and per-user read receipts; external
-provider delivery is not enabled by this test. `npm run test:client-distribution` also
+server-resolved audiences, cross-location visibility, per-user read receipts, and bounded
+retry timing. `npm run test:announcement-channels` uses the disposable Postgres database and
+injected providers to verify shop-specific staff consent, current-recipient checks, queue
+idempotency, successful worker delivery, and withdrawal blocking before the provider call.
+`npm run test:client-distribution` also
 exercises the actual client-copy script against a disposable Git repository: dry-run is
 non-destructive, apply removes only designated test artifacts, and reusable source,
 migrations, and client workflows remain present.

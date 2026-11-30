@@ -14,6 +14,7 @@ import { prisma } from '@/lib/prisma'
 import type { AnnouncementDraft, LocationRef } from './announcements'
 import { resolveActiveEmployeeGroup } from './employee-groups'
 import { resolveAnnouncementRecipients, queueAnnouncementDelivery } from './announcement-channels'
+import { isTwilioConfigured } from '@/lib/twilio'
 import {
   announcementReaches,
   buildInbox,
@@ -216,6 +217,7 @@ export interface AnnouncementPreview {
   audienceLabel: string
   explanation: string
   counts: { inApp: number; email: number; sms: number }
+  smsEnabled: boolean
   exclusions: Array<{ reason: string; count: number; explanation: string }>
   recipientUserIds: string[]
   emailRecipients: Awaited<ReturnType<typeof resolveAnnouncementRecipients>>['email']
@@ -226,7 +228,7 @@ export interface AnnouncementPreview {
 export async function previewAnnouncement(context: OrgContext, draft: Partial<AnnouncementDraft>): Promise<AnnouncementPreview> {
   const fail = (reason: string, error: string, audienceLabel = ''): AnnouncementPreview => ({
     ok: false, reason, error, fingerprint: null, businessIds: [], audienceLabel, explanation: '',
-    counts: { inApp: 0, email: 0, sms: 0 }, exclusions: [], recipientUserIds: [], emailRecipients: [], smsRecipients: [], audienceValues: [],
+    counts: { inApp: 0, email: 0, sms: 0 }, smsEnabled: false, exclusions: [], recipientUserIds: [], emailRecipients: [], smsRecipients: [], audienceValues: [],
   })
   let locations: LocationRef[]
   try {
@@ -257,7 +259,7 @@ export async function previewAnnouncement(context: OrgContext, draft: Partial<An
     const recipients = await resolveAnnouncementRecipients({
       organizationId: context.organizationId,
       businessIds: plan.businessIds,
-      smsEnabled: false,
+      smsEnabled: isTwilioConfigured(),
       ...(group ? { userIds: group.userIds } : {}),
     })
     const audienceValues = group ? [group.id, group.name] : plan.audience?.values ?? []
@@ -279,6 +281,7 @@ export async function previewAnnouncement(context: OrgContext, draft: Partial<An
       ok: true, reason: null, error: null, fingerprint, businessIds: plan.businessIds,
       audienceLabel: plan.audienceLabel, explanation: plan.explanation,
       counts: { inApp: recipients.inAppUserIds.length, email: recipients.email.length, sms: recipients.sms.length },
+      smsEnabled: recipients.smsEnabled,
       exclusions: [...reasons].map(([reason, value]) => ({ reason, ...value })),
       recipientUserIds: recipients.inAppUserIds,
       emailRecipients: recipients.email,
@@ -384,7 +387,7 @@ export async function publishAnnouncement(
           email: preview.emailRecipients,
           sms: preview.smsRecipients,
           excluded: [],
-          smsEnabled: false,
+          smsEnabled: preview.smsEnabled,
         },
       })
       queued = queue.queued

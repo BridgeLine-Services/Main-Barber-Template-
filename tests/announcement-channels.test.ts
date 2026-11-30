@@ -8,6 +8,7 @@
 import { prisma } from '../src/lib/prisma'
 import { resolveAnnouncementRecipients, queueAnnouncementDelivery } from '../src/lib/organization/announcement-channels'
 import { grantStaffConsent, withdrawStaffConsent } from '../src/lib/organization/staff-sms-consent'
+import { processDueNotifications } from '../src/lib/notification-worker'
 
 let passed = 0
 const failures: string[] = []
@@ -154,6 +155,71 @@ async function main() {
   ok('the SMS row carries the consented number', rows.filter((r) => r.channel === 'SMS').every((r) => r.recipient === '+15550000001'))
   ok('no SMS row exists for anyone without consent', rows.filter((r) => r.channel === 'SMS').length === 1)
 
+  const activeEmailRow = rows.find((row) => row.channel === 'EMAIL' && row.recipient === active.email)
+  if (activeEmailRow) {
+    let deliveredEmail: string | null = null
+    const delivery = await processDueNotifications(10, {
+      notificationType: 'ORGANIZATION_ANNOUNCEMENT',
+      notificationIds: [activeEmailRow.id],
+      sendEmail: async (message) => {
+        deliveredEmail = message.to
+        return { messageId: 'test-announcement-email' }
+      },
+    })
+    const deliveredRow = await prisma.notificationLog.findUnique({ where: { id: activeEmailRow.id }, select: { status: true } })
+    ok(
+      'the existing worker revalidates the current staff email before delivery',
+      delivery.sent === 1 && deliveredEmail === active.email && deliveredRow?.status === 'SENT',
+    )
+  } else {
+    ok('the existing worker revalidates the current staff email before delivery', false)
+  }
+
+  const smsRow = rows.find((row) => row.channel === 'SMS')
+  if (smsRow) {
+    let deliveredPhone: string | null = null
+    const delivery = await processDueNotifications(10, {
+      notificationType: 'ORGANIZATION_ANNOUNCEMENT',
+      notificationIds: [smsRow.id],
+      sendSms: async (phone) => {
+        deliveredPhone = phone
+        return { success: true, messageId: 'test-announcement-sms' }
+      },
+    })
+    const deliveredRow = await prisma.notificationLog.findUnique({ where: { id: smsRow.id }, select: { status: true } })
+    ok(
+      'the existing worker delivers consented staff SMS without requiring a Customer row',
+      delivery.sent === 1 && deliveredPhone === '+15550000001' && deliveredRow?.status === 'SENT',
+    )
+  } else {
+    ok('the existing worker delivers consented staff SMS without requiring a Customer row', false)
+  }
+
+  const withdrawalRaceAnnouncement = await prisma.organizationAnnouncement.create({
+    data: {
+      organizationId: org.id,
+      title: 'Schedule update',
+      body: 'The Saturday opening time has changed.',
+      audienceType: 'location',
+      audienceValues: [shopA.id],
+      resolvedBusinessIds: [shopA.id],
+      authorId: active.id,
+      publishedAt: new Date(),
+    },
+  })
+  await queueAnnouncementDelivery({
+    announcementId: withdrawalRaceAnnouncement.id,
+    organizationId: org.id,
+    businessId: shopA.id,
+    title: withdrawalRaceAnnouncement.title,
+    body: withdrawalRaceAnnouncement.body,
+    recipients: on,
+  })
+  const withdrawalRaceSms = await prisma.notificationLog.findFirst({
+    where: { idempotencyKey: `announcement:${withdrawalRaceAnnouncement.id}:${active.id}:SMS` },
+    select: { id: true },
+  })
+
   // --- publishing twice cannot double-send ------------------------------------------
   const again = await queueAnnouncementDelivery({
     announcementId: announcement.id,
@@ -174,10 +240,33 @@ async function main() {
   await withdrawStaffConsent({ businessId: shopA.id, organizationId: org.id, staffUserId: active.id, phone: '+15550000001', disclosure, source: 'staff-portal' })
   const afterWithdrawal = await resolveAnnouncementRecipients({ organizationId: org.id, businessIds: [shopA.id], smsEnabled: true })
   ok('after withdrawal the person is no longer textable', afterWithdrawal.sms.length === 0, String(afterWithdrawal.sms.length))
+  if (withdrawalRaceSms) {
+    let deliveryAttempts = 0
+    const blocked = await processDueNotifications(10, {
+      notificationType: 'ORGANIZATION_ANNOUNCEMENT',
+      notificationIds: [withdrawalRaceSms.id],
+      sendSms: async () => {
+        deliveryAttempts += 1
+        return { success: true, messageId: 'must-not-send' }
+      },
+    })
+    const blockedRow = await prisma.notificationLog.findUnique({ where: { id: withdrawalRaceSms.id }, select: { status: true } })
+    ok(
+      'consent withdrawn after queueing blocks the provider call',
+      blocked.failed === 1 && deliveryAttempts === 0 && blockedRow?.status === 'FAILED',
+    )
+  } else {
+    ok('consent withdrawn after queueing blocks the provider call', false)
+  }
 
   // --- cleanup ----------------------------------------------------------------------
-  await prisma.notificationLog.deleteMany({ where: { idempotencyKey: { startsWith: `announcement:${announcement.id}:` } } })
-  await prisma.organizationAnnouncement.deleteMany({ where: { id: announcement.id } })
+  await prisma.notificationLog.deleteMany({
+    where: { idempotencyKey: { startsWith: `announcement:${announcement.id}:` } },
+  })
+  await prisma.notificationLog.deleteMany({
+    where: { idempotencyKey: { startsWith: `announcement:${withdrawalRaceAnnouncement.id}:` } },
+  })
+  await prisma.organizationAnnouncement.deleteMany({ where: { id: { in: [announcement.id, withdrawalRaceAnnouncement.id] } } })
   await prisma.staffSmsConsent.deleteMany({ where: { businessId: shopA.id } })
   await prisma.staffLocationAssignment.deleteMany({ where: { organizationId: { in: [org.id, otherOrg.id] } } })
   await prisma.organizationMember.deleteMany({ where: { organizationId: { in: [org.id, otherOrg.id] } } })
