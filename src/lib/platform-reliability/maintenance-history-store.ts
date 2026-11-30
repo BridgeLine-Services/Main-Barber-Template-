@@ -31,6 +31,7 @@ function toRecord(row: {
   requestedById: string | null
   approvedById: string | null
   approvalState: string
+  requiresSecondApproval: boolean
   executionState: string
   result: string | null
   rollbackRef: string | null
@@ -52,6 +53,7 @@ function toRecord(row: {
     proposedValue: row.proposedValue,
     requestedBy: row.requestedById,
     approvedBy: row.approvedById,
+    requiresSecondApproval: row.requiresSecondApproval,
     result: row.result,
     rollbackRef: row.rollbackRef,
     testsPassed: row.testsPassed,
@@ -90,6 +92,7 @@ export async function saveMaintenanceRecord(
       requestedById: record.requestedBy ?? null,
       approvedById: record.approvedBy ?? null,
       approvalState: record.approvalState,
+      requiresSecondApproval: record.requiresSecondApproval ?? false,
       executionState: record.executionState,
       result: redactForHistory(record.result),
       rollbackRef: redactForHistory(record.rollbackRef),
@@ -113,6 +116,7 @@ export async function updateMaintenanceRecord(
     where: { id, businessId },
     data: {
       approvalState: record.approvalState,
+      ...(record.requiresSecondApproval !== undefined ? { requiresSecondApproval: record.requiresSecondApproval } : {}),
       executionState: record.executionState,
       approvedById: record.approvedBy ?? null,
       result: redactForHistory(record.result),

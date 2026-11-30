@@ -16,7 +16,8 @@ export async function GET() {
     if (user.role !== 'OWNER' && user.role !== 'PLATFORM_OWNER') {
       return NextResponse.json({ error: 'Forbidden — owner access required' }, { status: 403 })
     }
-    const businessId = user.businessId!
+    const businessId = user.businessId
+    if (!businessId) return NextResponse.json({ error: 'Business access required' }, { status: 403 })
     const settings = await getPosSettings(businessId)
     if (!settings.enabled) return NextResponse.json({ posEnabled: false })
 

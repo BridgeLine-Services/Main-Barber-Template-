@@ -15,8 +15,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const user = session?.user
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     if (user.role === 'CUSTOMER') return NextResponse.json({ error: 'Staff access required' }, { status: 403 })
+    if (!user.businessId) return NextResponse.json({ error: 'Business access required' }, { status: 403 })
     const { id } = await params
-    const payment = await prisma.payment.findFirst({ where: { id, businessId: user.businessId! } })
+    const payment = await prisma.payment.findFirst({ where: { id, businessId: user.businessId } })
     if (!payment) return NextResponse.json({ error: 'Payment not found' }, { status: 404 })
     if (user.role === 'BARBER' && payment.barberId !== user.barberId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -34,8 +35,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     const session = (await getServerSession(authOptions)) as { user?: { role: string; businessId?: string | null; barberId?: string | null } } | null
     const user = session?.user
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (user.role === 'CUSTOMER') return NextResponse.json({ error: 'Staff access required' }, { status: 403 })
     const { id } = await params
-    const businessId = user.businessId!
+    const businessId = user.businessId
+    if (!businessId) return NextResponse.json({ error: 'Business access required' }, { status: 403 })
     const settings = await getPosSettings(businessId)
     if (!settings.receiptsEmailEnabled) {
       return NextResponse.json({ error: 'Receipt emails are disabled in Payments settings' }, { status: 400 })

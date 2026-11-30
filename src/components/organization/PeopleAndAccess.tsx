@@ -43,6 +43,7 @@ export interface InvitationView {
 
 interface Props {
   canManage: boolean
+  canInviteFranchiseOwners: boolean
   members: MemberView[]
   invitations: InvitationView[]
   invitableRoles: MemberRole[]
@@ -70,7 +71,7 @@ function formatDay(iso: string): string {
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export function PeopleAndAccess({ canManage, members, invitations, invitableRoles, allRoles }: Props) {
+export function PeopleAndAccess({ canManage, canInviteFranchiseOwners, members, invitations, invitableRoles, allRoles }: Props) {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<MemberRole>(invitableRoles[0] ?? 'REGIONAL_MANAGER')
@@ -284,7 +285,7 @@ export function PeopleAndAccess({ canManage, members, invitations, invitableRole
         </ul>
       </section>
 
-      {canManage && (
+      {(canManage || canInviteFranchiseOwners) && (
         <section aria-labelledby="invite-heading" className="rounded-xl border border-border bg-[var(--dash-surface)] p-5">
           <h2 id="invite-heading" className="text-lg font-semibold text-foreground">Invite someone</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -381,7 +382,7 @@ export function PeopleAndAccess({ canManage, members, invitations, invitableRole
                   <p className="mt-2 text-sm text-muted-foreground" role="status">{invitation.deliveryError}</p>
                 )}
 
-                {canManage && invitation.state === 'pending' && (
+                {(canManage || (canInviteFranchiseOwners && invitation.role === 'FRANCHISE_OWNER')) && invitation.state === 'pending' && (
                   <div className="mt-2 space-y-2">
                     {confirming === `inv-${invitation.id}` ? (
                       <div className="rounded-lg border border-border p-3">

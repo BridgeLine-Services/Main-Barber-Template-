@@ -10,7 +10,15 @@
 //      tenant value.
 //   5. A failure inside the transaction rolls the work back.
 import { prisma } from '../src/lib/prisma'
-import { withTenant, currentTenant, assertTenantId, TenantContextError } from '../src/lib/tenant-context'
+import {
+  withTenant,
+  withOrganization,
+  withTenantAndOrganization,
+  currentTenant,
+  currentOrganization,
+  assertTenantId,
+  TenantContextError,
+} from '../src/lib/tenant-context'
 
 let passed = 0
 let failed = 0
@@ -50,6 +58,34 @@ async function main() {
   `
   assert(first === 'ckbusinessAAA1' && second === 'ckbusinessBBB2', 'each transaction sees only its own tenant')
   assert(after[0]?.tenant === null, 'the pooled connection is clean after both')
+
+  console.log('--- business, organization, and combined scopes stay independent ---')
+  const organizationOnly = await withOrganization('ckorganizationA1', async (tx) => currentOrganization(tx))
+  assert(organizationOnly === 'ckorganizationA1', 'an organization-only transaction sees its authorized organization')
+  const businessOnlyOrganization = await withTenant('ckbusinessDDD4', async (tx) => currentOrganization(tx))
+  assert(businessOnlyOrganization === null, 'a business-only transaction has no organization authority')
+  const dual = await withTenantAndOrganization('ckbusinessEEE5', 'ckorganizationB2', async (tx) => ({
+    business: await currentTenant(tx),
+    organization: await currentOrganization(tx),
+  }))
+  assert(dual.business === 'ckbusinessEEE5' && dual.organization === 'ckorganizationB2', 'a dual-scoped transaction receives both independently validated keys')
+  const nested = await withTenant('ckbusinessFFF6', async (tx) =>
+    withOrganization('ckorganizationC3', async (sameTx) => ({
+      business: await currentTenant(sameTx),
+      organization: await currentOrganization(sameTx),
+    }), tx),
+  )
+  assert(nested.business === 'ckbusinessFFF6' && nested.organization === 'ckorganizationC3', 'nested organization calls reuse the existing transaction and preserve business scope')
+  const concurrent = await Promise.all([
+    withOrganization('ckorganizationD4', async (tx) => currentOrganization(tx)),
+    withOrganization('ckorganizationE5', async (tx) => currentOrganization(tx)),
+  ])
+  assert(concurrent[0] === 'ckorganizationD4' && concurrent[1] === 'ckorganizationE5', 'concurrent transactions cannot exchange organization context')
+  const clearedContexts = await prisma.$queryRaw<Array<{ business: string | null; organization: string | null }>>`
+    SELECT nullif(current_setting('app.current_business_id', true), '') AS business,
+           nullif(current_setting('app.current_organization_id', true), '') AS organization
+  `
+  assert(clearedContexts[0]?.business === null && clearedContexts[0]?.organization === null, 'both context settings are cleared after commit')
 
   console.log('--- a failing transaction rolls back and still clears the context ---')
   await expectThrow(

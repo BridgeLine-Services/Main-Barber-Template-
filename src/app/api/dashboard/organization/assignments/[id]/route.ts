@@ -7,7 +7,7 @@ import { resolveOrganizationContext } from '@/lib/organization/resolve'
 export const dynamic = 'force-dynamic'
 
 /** Ending an assignment. It sets an end date; the row and its history stay. */
-export async function PATCH(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth()
   if (!auth.success) return auth.response
 
@@ -17,7 +17,9 @@ export async function PATCH(_req: NextRequest, { params }: { params: Promise<{ i
   }
 
   const { id } = await params
-  const result = await endAssignment(resolved.context, auth.user.id, id)
+  const body = await req.json().catch(() => null) as { reason?: unknown } | null
+  const reason = typeof body?.reason === 'string' ? body.reason : undefined
+  const result = await endAssignment(resolved.context, auth.user.id, id, reason)
   if (!result.ok) return NextResponse.json({ error: result.errors[0], reasons: result.errors }, { status: result.status })
   return NextResponse.json({ success: true })
 }

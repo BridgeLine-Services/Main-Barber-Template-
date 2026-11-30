@@ -15,7 +15,7 @@ suites.
 
 ## Models with a tenant column
 
-Count: **85** of 89 models, including indirect and organization scopes.
+Count: **87** of 92 models, including indirect and organization scopes.
 
 | Model | Tenant key / path | Meaning |
 | --- | --- | --- |
@@ -50,6 +50,8 @@ Count: **85** of 89 models, including indirect and organization scopes.
 | `GiftCardTransaction` | `businessId` | shop-scoped |
 | `InventoryItem` | `businessId` | shop-scoped |
 | `MaintenanceAction` | `businessId` | shop-scoped |
+| `MaintenanceActionApproval` | `via MaintenanceAction.businessId` | inherits tenant scope from a parent relation |
+| `MaintenanceReportSnapshot` | — | platform-level; verify its separate authorization boundary |
 | `MarketingCampaign` | `businessId` | shop-scoped |
 | `MediaAsset` | `businessId` | shop-scoped |
 | `Membership` | `businessId` | shop-scoped |
@@ -97,6 +99,7 @@ Count: **85** of 89 models, including indirect and organization scopes.
 | `SmsConsentLog` | `businessId` | shop-scoped |
 | `StaffInvitation` | `businessId` | shop-scoped |
 | `StaffLocationAssignment` | `organizationId + businessId` | organization- and shop-scoped; both access paths need review |
+| `StaffSmsConsent` | `organizationId + businessId` | organization- and shop-scoped; both access paths need review |
 | `StripeEvent` | — | platform-level; verify its separate authorization boundary |
 | `TimeClockBreak` | `businessId` | shop-scoped |
 | `TimeClockEntry` | `businessId` | shop-scoped |
@@ -111,8 +114,8 @@ Count: **85** of 89 models, including indirect and organization scopes.
 
 ## Routes
 
-Count: **212**. Guarded and visibly scoped: **111**.
-Guarded with no visible tenant filter: **71**. Public by design with tenant resolution or rate limiting: **30**. No guard and no public-handling evidence: **0**.
+Count: **215**. Guarded and visibly scoped: **113**.
+Guarded with no visible tenant filter: **72**. Public by design with tenant resolution or rate limiting: **30**. No guard and no public-handling evidence: **0**.
 
 | Route | Guards | Public handling | Visible tenant filters | Tenant models touched |
 | --- | --- | --- | --- | --- |
@@ -202,9 +205,10 @@ Guarded with no visible tenant filter: **71**. Public by design with tenant reso
 | `api/dashboard/marketing/performance` | getServerSession | — | withTenant transaction | Appointment, MarketingCampaign, ReferralAttribution |
 | `api/dashboard/media` | getServerSession | — | businessId | Barber, BarberService, MediaAsset, Service |
 | `api/dashboard/media/upload` | getServerSession | — | — | — |
-| `api/dashboard/memberships` ⚠️ | requireStaff | — | — | Customer, Membership, MembershipPlan, Payment |
-| `api/dashboard/memberships/[id]/cancel` | requireStaff | — | — | — |
-| `api/dashboard/memberships/plans` ⚠️ | requireStaff | — | — | MembershipPlan |
+| `api/dashboard/memberships` ⚠️ | requireBusinessAdmin | — | — | Customer, Membership, MembershipPlan, Payment |
+| `api/dashboard/memberships/[id]` | requireBusinessAdmin | — | businessId | Membership, MembershipUsage, Payment |
+| `api/dashboard/memberships/[id]/cancel` | requireBusinessAdmin | — | — | — |
+| `api/dashboard/memberships/plans` ⚠️ | requireBusinessAdmin | — | — | Membership, MembershipPlan |
 | `api/dashboard/memberships/settings` ⚠️ | requireBusinessAdmin | — | — | MembershipSettings |
 | `api/dashboard/no-shows` | getServerSession | — | businessId | Appointment, AuditLog, NoShowPolicy |
 | `api/dashboard/notifications` ⚠️ | requireStaff | — | — | NotificationLog |
@@ -223,6 +227,7 @@ Guarded with no visible tenant filter: **71**. Public by design with tenant reso
 | `api/dashboard/organization/assignments` | requireAuth, resolveOrganizationContext | — | businessId | — |
 | `api/dashboard/organization/assignments/[id]` | requireAuth, resolveOrganizationContext | — | — | — |
 | `api/dashboard/organization/branding` | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/franchises/[businessId]/transfer` | requireAuth, resolveOrganizationContext | — | businessId | — |
 | `api/dashboard/organization/invitations` | requireAuth, resolveOrganizationContext | — | organizationId | OrganizationMember, User |
 | `api/dashboard/organization/invitations/[id]` | requireAuth, resolveOrganizationContext | — | — | — |
 | `api/dashboard/organization/locations` | requireAuth, resolveOrganizationContext | — | — | — |
@@ -260,6 +265,7 @@ Guarded with no visible tenant filter: **71**. Public by design with tenant reso
 | `api/dashboard/referrals` | requireOwner, requireAuth | — | withTenant transaction | Appointment, Customer, Payment, ReferralAttribution, ReferralCode, ReferralProgram |
 | `api/dashboard/referrals/customers` ⚠️ | requireOwner | — | — | Customer |
 | `api/dashboard/referrals/rewards` | getServerSession | — | — | — |
+| `api/dashboard/reliability/approvals/[id]` ⚠️ | requireOwner | — | — | AuditLog, MaintenanceAction, MaintenanceActionApproval |
 | `api/dashboard/review-requests` | requireBusinessAdmin | — | — | — |
 | `api/dashboard/review-requests/report` ⚠️ | requireBusinessAdmin | — | — | Appointment, ReviewRequest |
 | `api/dashboard/review-requests/settings` | requireBusinessAdmin | — | — | — |
@@ -403,8 +409,8 @@ that scopes through a helper. Each one needs a reader to confirm which.
 - `api/dashboard/loyalty/program` — guards: getServerSession; touches AuditLog, BusinessRewardProgram.
 - `api/dashboard/marketing/campaigns` — guards: getServerSession; touches MarketingCampaign.
 - `api/dashboard/marketing/campaigns/[id]` — guards: getServerSession; touches MarketingCampaign.
-- `api/dashboard/memberships` — guards: requireStaff; touches Customer, Membership, MembershipPlan, Payment.
-- `api/dashboard/memberships/plans` — guards: requireStaff; touches MembershipPlan.
+- `api/dashboard/memberships` — guards: requireBusinessAdmin; touches Customer, Membership, MembershipPlan, Payment.
+- `api/dashboard/memberships/plans` — guards: requireBusinessAdmin; touches Membership, MembershipPlan.
 - `api/dashboard/memberships/settings` — guards: requireBusinessAdmin; touches MembershipSettings.
 - `api/dashboard/notifications` — guards: requireStaff; touches NotificationLog.
 - `api/dashboard/onboarding/services` — guards: requireOwner; touches Service.
@@ -421,6 +427,7 @@ that scopes through a helper. Each one needs a reader to confirm which.
 - `api/dashboard/payroll/settings` — guards: requireOwner; touches PayrollSettings.
 - `api/dashboard/rebooking/send` — guards: getServerSession; touches AuditLog.
 - `api/dashboard/referrals/customers` — guards: requireOwner; touches Customer.
+- `api/dashboard/reliability/approvals/[id]` — guards: requireOwner; touches AuditLog, MaintenanceAction, MaintenanceActionApproval.
 - `api/dashboard/review-requests/report` — guards: requireBusinessAdmin; touches Appointment, ReviewRequest.
 - `api/dashboard/schedule` — guards: getServerSession; touches Barber, Schedule.
 - `api/dashboard/security/2fa` — guards: requireBusinessAdmin; touches User.

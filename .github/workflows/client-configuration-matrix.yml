@@ -1,0 +1,117 @@
+name: Independent Client Configuration Matrix
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  configuration:
+    name: ${{ matrix.configuration }} client configuration
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - configuration: solo
+            database: barber_solo
+          - configuration: multi-barber
+            database: barber_multi
+          - configuration: multi-location
+            database: barber_organization
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ${{ matrix.database }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ${{ matrix.database }}"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Every matrix job gets its own disposable PostgreSQL service and database.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/${{ matrix.database }}?schema=public
+      NEXTAUTH_SECRET: ci-only-secret-for-build-validation
+      NEXTAUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      APP_MODE: demo
+      CLIENT_CONFIGURATION: ${{ matrix.configuration }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply migrations and generate Prisma client
+        run: npm run db:setup
+
+      - name: Provision and verify this client configuration
+        run: npm run test:client-configuration
+
+      - name: Booking and business-role regression suites
+        run: npm run test:booking && npm run test:permissions
+
+      - name: Organization and tenant regression suites
+        run: npm run test:tenant && npm run test:organization
+
+      - name: Cross-tenant HTTP isolation matrix
+        run: |
+          npm run dev > /tmp/client-configuration-next.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://localhost:3000/api/health >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/client-configuration-next.log
+            echo "Next.js did not become ready for the HTTP tenant-isolation suite."
+            exit 1
+          fi
+          npm run test:matrix
+
+      - name: Install PostgreSQL client for disposable RLS verification
+        if: matrix.configuration == 'multi-location'
+        run: sudo apt-get update && sudo apt-get install --yes postgresql-client
+
+      - name: Verify actual RLS enforcement in an isolated scratch database
+        if: matrix.configuration == 'multi-location'
+        env:
+          RLS_TEST_REQUIRED: 'true'
+          RLS_TEST_ADMIN_USER: ci
+          RLS_TEST_ADMIN_PASSWORD: ci
+          RLS_TEST_SOURCE_DB: ${{ matrix.database }}
+          RLS_TEST_PROBE_DB: rls_probe_organization
+        run: npm run test:rls-enforcement
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Client independence
+        run: npm run client:independence
+
+      - name: Production build
+        run: npm run build

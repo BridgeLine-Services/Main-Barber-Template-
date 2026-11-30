@@ -39,6 +39,7 @@ export type Capability =
   | 'appointments.location.read'
   | 'config.audit.read'
   | 'customer.link.manage'
+  | 'franchise.manage'
 
 /** Roles that sit above a single shop. None of them may read an individual customer. */
 export const CORPORATE_ROLES: OrgRole[] = ['ORGANIZATION_OWNER', 'CORPORATE_ADMIN', 'REGIONAL_MANAGER', 'FRANCHISE_OWNER']
@@ -74,6 +75,7 @@ export const ROLE_CAPABILITIES: Record<OrgRole, Capability[]> = {
     'financial.location.read',
     'config.audit.read',
     'customer.link.manage',
+    'franchise.manage',
   ],
   CORPORATE_ADMIN: [
     'organization.read',
@@ -87,6 +89,7 @@ export const ROLE_CAPABILITIES: Record<OrgRole, Capability[]> = {
     'announcements.send',
     'financial.organization.read',
     'config.audit.read',
+    'franchise.manage',
   ],
   REGIONAL_MANAGER: [
     'organization.read',
@@ -135,7 +138,7 @@ export function describeRole(role: OrgRole): string {
     case 'ORGANIZATION_OWNER':
       return 'You own the organization. You can add or remove locations, appoint managers, and see consolidated reports for every location. You cannot open an individual customer record from a corporate report.'
     case 'CORPORATE_ADMIN':
-      return 'You manage branding, services and announcements across the organization. You can see totals by location, but not individual customer records.'
+      return 'You manage branding, services and announcements across the organization, and may invite or administer franchise-owner relationships at locations you are authorized to manage. You can see totals by location, but not individual customer records.'
     case 'REGIONAL_MANAGER':
       return 'You manage the locations in the regions assigned to you. You can see their totals and assign staff there.'
     case 'FRANCHISE_OWNER':

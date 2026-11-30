@@ -8,6 +8,7 @@ import { describeRole } from '@/lib/organization/capabilities'
 import { resolveOrganizationContext } from '@/lib/organization/resolve'
 import {
   INVITABLE_ROLES,
+  canInviteFranchiseOwners,
   canManageMembers,
   listOrganizationInvitations,
   roleLabel,
@@ -49,6 +50,8 @@ export default async function PeopleAndAccessPage() {
 
   const context = resolved.context
   const canManage = canManageMembers(context)
+  const canInviteFranchise = canInviteFranchiseOwners(context)
+  const invitableRoles: MemberRole[] = canManage ? INVITABLE_ROLES : canInviteFranchise ? ['FRANCHISE_OWNER'] : []
 
   const memberRows = await prisma.organizationMember.findMany({
     where: { organizationId: context.organizationId },
@@ -104,15 +107,18 @@ export default async function PeopleAndAccessPage() {
         <p className="mt-1 text-xs text-muted-foreground">
           {canManage
             ? 'You can invite people and change what they may do. Every change asks you to confirm first.'
-            : `You can see who is here. Changing people needs the ${roleLabel('ORGANIZATION_OWNER').toLowerCase()}.`}
+            : canInviteFranchise
+              ? 'You can invite franchise owners and manage their invitations. Assigning or transferring a location is confirmed separately.'
+              : `You can see who is here. Changing people needs the ${roleLabel('ORGANIZATION_OWNER').toLowerCase()}.`}
         </p>
       </div>
 
       <PeopleAndAccess
         canManage={canManage}
+        canInviteFranchiseOwners={canInviteFranchise}
         members={members}
         invitations={invitations}
-        invitableRoles={INVITABLE_ROLES}
+        invitableRoles={invitableRoles}
         allRoles={allRoles}
       />
     </div>

@@ -1021,6 +1021,8 @@ enum AuditAction {
   PAYROLL_REPORT_STATUS_CHANGED
   PAYROLL_REPORT_EXPORTED
   PAYROLL_REPORT_ADJUSTMENT
+  MAINTENANCE_ACTION_APPROVED
+  MAINTENANCE_ACTION_REJECTED
 }
 
 // ─── Staff invitation lifecycle ─────────────────────────────���────────────────
@@ -2425,6 +2427,8 @@ model MaintenanceAction {
   requestedById  String?
   approvedById   String?
   approvalState  String    @default("proposed")
+  requiresSecondApproval Boolean @default(false)
+  approvals      MaintenanceActionApproval[]
   executionState String    @default("not-started")
   /// Sanitised outcome sentence. Never a secret.
   result         String?
@@ -2438,6 +2442,34 @@ model MaintenanceAction {
 
   @@index([businessId, createdAt])
   @@index([approvalState, createdAt])
+}
+
+/// Durable distinct-user decisions; one decision per person and maintenance action.
+model MaintenanceActionApproval {
+  id                  String           @id @default(cuid())
+  maintenanceActionId String
+  maintenanceAction   MaintenanceAction @relation(fields: [maintenanceActionId], references: [id], onDelete: Cascade)
+  approverId          String
+  decision            String
+  createdAt           DateTime         @default(now())
+
+  @@unique([maintenanceActionId, approverId])
+  @@index([maintenanceActionId, decision, createdAt])
+}
+
+/// Immutable, sanitized snapshots produced by the existing scheduled report generator.
+model MaintenanceReportSnapshot {
+  id             String   @id @default(cuid())
+  /// One report per generation minute makes cron retries idempotent.
+  reportKey      String   @unique
+  generatedAt    DateTime
+  overall        String
+  templateVersion String
+  snapshot       Json
+  createdAt      DateTime @default(now())
+
+  @@index([generatedAt])
+  @@index([overall, generatedAt])
 }
 
 // ─── Restore drills (Priority 1, part G) ───────────────────────────────────

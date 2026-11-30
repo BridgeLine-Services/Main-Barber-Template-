@@ -14,6 +14,9 @@ import { LiveDependencyUpdates, RuntimeCompatibilitySection, SecurityAdvisorySec
 import { TEMPLATE_VERSION, describeTemplateVersion, nodeIsSufficient } from '@/lib/template-version'
 import { historyAvailability, summariseHistory, describeRecord } from '@/lib/platform-reliability/maintenance-history'
 import { listMaintenanceHistory } from '@/lib/platform-reliability/maintenance-history-store'
+import { listMaintenanceReportSnapshots } from '@/lib/platform-reliability/report-snapshot-store'
+import { ReportHistory } from './report-history'
+import { MaintenanceApprovals } from './maintenance-approvals'
 import {
   buildReliabilitySections,
   summariseSections,
@@ -81,6 +84,7 @@ export default async function ReliabilityPage() {
   // The repair record table is part of the schema, but a copy that has not run the
   // migration yet must still render. A failed read means "could not read", not "empty".
   const history = await listMaintenanceHistory(auth.user.businessId, 20).catch(() => null)
+  const reportHistory = await listMaintenanceReportSnapshots(20).catch(() => null)
   const historyState = historyAvailability({ tableReady: history !== null })
 
   const readiness = await buildReadinessReport().catch(() => null)
@@ -148,15 +152,25 @@ export default async function ReliabilityPage() {
     }
   })()
 
-  // Anything proposed for this shop, or platform-wide, that is waiting for a person.
-  const pendingApprovals = await prisma.maintenanceAction
-    .count({
-      where: {
-        approvalState: 'proposed',
-        OR: [{ businessId: auth.user.businessId }, { businessId: null }],
-      },
-    })
-    .catch(() => null)
+  // Owner decisions are limited to this shop's proposals; platform-wide actions remain
+  // outside the shop-owner approval surface.
+  const pendingApprovalActions = await prisma.maintenanceAction.findMany({
+    where: { businessId: auth.user.businessId, approvalState: 'proposed' },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+    select: {
+      id: true,
+      actionKey: true,
+      repairClass: true,
+      component: true,
+      previousValue: true,
+      proposedValue: true,
+      requestedById: true,
+      requiresSecondApproval: true,
+      createdAt: true,
+    },
+  }).catch(() => null)
+  const pendingApprovals = pendingApprovalActions?.length ?? null
 
   const sections = buildReliabilitySections({
     readiness,
@@ -200,6 +214,8 @@ export default async function ReliabilityPage() {
         <AnswerCard id="restore" title="A backup has been restored in a test" answer={recoveryView} />
         <AnswerCard id="decisions" title="Waiting for your decision" answer={approvalsView} />
       </div>
+
+      <MaintenanceApprovals actions={pendingApprovalActions?.map((action) => ({ ...action, createdAt: action.createdAt.toISOString() })) ?? null} />
 
       <LiveDependencyUpdates updateCheck={updateCheck} updatePlan={updatePlan} />
 
@@ -285,6 +301,8 @@ export default async function ReliabilityPage() {
           </ul>
         </section>
       )}
+
+      <ReportHistory reports={reportHistory} />
 
       <section aria-labelledby="repair-history" className="rounded-xl border border-border bg-[var(--dash-surface)] p-5">
         <h2 id="repair-history" className="text-lg font-semibold text-foreground">Repairs and their history</h2>

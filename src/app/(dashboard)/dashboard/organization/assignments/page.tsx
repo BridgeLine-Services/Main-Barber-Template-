@@ -18,11 +18,13 @@ export default async function AssignmentsPage() {
 
   const context = resolved.context
   const canAssign = can(context.role, 'staff.assign')
+  const canManageFranchise = can(context.role, 'franchise.manage')
 
   let rows = [] as ReturnType<typeof assignmentRows>
   let locations = [] as Awaited<ReturnType<typeof loadLocationStates>>
   let readFailed = false
   let people: { id: string; name: string; email: string }[] = []
+  let franchiseOwnerIds: string[] = []
 
   try {
     const [assignments, loaded] = await Promise.all([loadAssignments(context), loadLocationStates(context)])
@@ -32,11 +34,16 @@ export default async function AssignmentsPage() {
     readFailed = true
   }
 
-  if (canAssign) {
+  if (canAssign || canManageFranchise) {
     const members = await prisma.organizationMember
-      .findMany({ where: { organizationId: context.organizationId, status: 'ACTIVE' }, select: { userId: true }, take: 500 })
-      .catch(() => [] as { userId: string }[])
+      .findMany({
+        where: { organizationId: context.organizationId, status: 'ACTIVE', ...(canAssign ? {} : { role: 'FRANCHISE_OWNER' }) },
+        select: { userId: true, role: true },
+        take: 500,
+      })
+      .catch(() => [] as { userId: string; role: string }[])
     const ids = Array.from(new Set(members.map((row) => row.userId)))
+    franchiseOwnerIds = members.filter((row) => row.role === 'FRANCHISE_OWNER').map((row) => row.userId)
     const users = ids.length
       ? await prisma.user
           .findMany({ where: { id: { in: ids } }, select: { id: true, name: true, email: true } })
@@ -73,7 +80,9 @@ export default async function AssignmentsPage() {
         ended={grouped.ended}
         locations={locations.filter((row) => row.status !== 'closed')}
         people={people}
+        franchiseOwnerIds={franchiseOwnerIds}
         canAssign={canAssign}
+        canManageFranchise={canManageFranchise}
       />
     </div>
   )

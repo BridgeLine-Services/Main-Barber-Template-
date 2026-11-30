@@ -7,6 +7,7 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import { can } from './capabilities'
 import { buildConfigAuditEntry } from './config-audit'
 import type { OrgContext } from './resolve'
 import type { Assignment } from './assignments'
@@ -166,11 +167,20 @@ export async function endAssignment(
   context: OrgContext,
   actorId: string,
   assignmentId: string,
+  reason?: string,
 ): Promise<WriteResult> {
   const actor: AssignmentActor = { ...actorFrom(context), userId: actorId }
   const existing = await loadAssignments(context)
   const row = existing.find((item) => item.id === assignmentId)
   if (!row) return { ok: false, status: 404, errors: ['That assignment could not be found.'], value: null }
+  if (row.role === 'FRANCHISE_OWNER') {
+    if (!can(context.role, 'franchise.manage')) {
+      return { ok: false, status: 403, errors: ['Your role cannot suspend this franchise ownership.'], value: null }
+    }
+    if ((reason ?? '').trim().length < 10) {
+      return { ok: false, status: 400, errors: ['Write a reason of at least 10 characters to suspend this franchise ownership.'], value: null }
+    }
+  }
 
   const at = new Date()
   const plan = planEndAssignment(row, actor, at)
@@ -191,9 +201,11 @@ export async function endAssignment(
           action: 'assignment.end',
           entity: 'StaffLocationAssignment',
           entityId: assignmentId,
-          summary: `Ended an assignment at ${row.businessName}. The person keeps their history and loses access from now on.`,
+          summary: row.role === 'FRANCHISE_OWNER'
+            ? `Suspended franchise ownership at ${row.businessName}. Reason: ${(reason ?? '').trim()}`
+            : `Ended an assignment at ${row.businessName}. The person keeps their history and loses access from now on.`,
           previousValue: { effectiveTo: row.effectiveTo },
-          newValue: { effectiveTo: plan.effectiveTo },
+          newValue: { effectiveTo: plan.effectiveTo, reason: row.role === 'FRANCHISE_OWNER' ? (reason ?? '').trim() : undefined },
           at: new Date().toISOString(),
         }),
       })
@@ -223,6 +235,9 @@ export async function transferAssignment(
   const row = existing.find((item) => item.id === assignmentId)
   if (!row) {
     return { ok: false, status: 404, errors: ['That assignment could not be found.'], value: null, explanation: '' }
+  }
+  if (row.role === 'FRANCHISE_OWNER') {
+    return { ok: false, status: 409, errors: ['Use the confirmed franchise ownership transfer workflow for this assignment.'], value: null, explanation: '' }
   }
 
   const plan: TransferPlan = planTransfer({ assignment: row, destinationBusinessId, effectiveFrom, existing, actor, locations })

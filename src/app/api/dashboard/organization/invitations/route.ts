@@ -7,6 +7,7 @@ import { queueOrganizationInvitationEmail } from '@/lib/organization/invitation-
 import {
   INVITABLE_ROLES,
   canManageMembers,
+  canInviteFranchiseOwners,
   createOrganizationInvitation,
   describeRoleAbilities,
   listOrganizationInvitations,
@@ -33,6 +34,9 @@ export async function GET() {
     return NextResponse.json({ organization: null, members: [], invitations: [], canManage: false })
   }
   const context = resolved.context
+  const canManage = canManageMembers(context)
+  const mayInviteFranchiseOwners = canInviteFranchiseOwners(context)
+  const invitableRoles = canManage ? INVITABLE_ROLES : mayInviteFranchiseOwners ? ['FRANCHISE_OWNER' as const] : []
 
   const [memberRows, invitations] = await Promise.all([
     prisma.organizationMember.findMany({
@@ -53,7 +57,8 @@ export async function GET() {
   return NextResponse.json({
     organization: { id: context.organizationId, name: context.organizationName },
     role: context.role,
-    canManage: canManageMembers(context),
+    canManage,
+    canInviteFranchiseOwners: mayInviteFranchiseOwners,
     members: memberRows.map((row) => ({
       id: row.id,
       name: personById.get(row.userId)?.name ?? null,
@@ -65,7 +70,7 @@ export async function GET() {
       createdAt: row.createdAt.toISOString(),
     })),
     invitations,
-    roles: INVITABLE_ROLES.map((role) => ({ role, label: roleLabel(role), abilities: describeRoleAbilities(role) })),
+    roles: invitableRoles.map((role) => ({ role, label: roleLabel(role), abilities: describeRoleAbilities(role) })),
   })
 }
 
