@@ -8,17 +8,74 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import type { Prisma } from '@prisma/client'
 import {
   redactForHistory,
   redactNamedValue,
+  sanitiseReviewDetails,
   type ApprovalState,
   type ExecutionState,
   type MaintenanceRecord,
+  type MaintenanceReviewDetails,
 } from './maintenance-history'
 
 export interface StoredRecord extends MaintenanceRecord {
   id: string
   createdAt: string
+}
+
+function isJsonObject(value: Prisma.JsonValue): value is Prisma.JsonObject {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isStringArray(value: Prisma.JsonValue | undefined): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+}
+
+function parseReviewDetails(value: Prisma.JsonValue | null): MaintenanceReviewDetails | null {
+  if (value === null || !isJsonObject(value)) return null
+  if (
+    typeof value.reportKey !== 'string' ||
+    typeof value.reportGeneratedAt !== 'string' ||
+    typeof value.detected !== 'string' ||
+    typeof value.recommendation !== 'string' ||
+    !isStringArray(value.filesAffected) ||
+    typeof value.productionConfiguration !== 'boolean' ||
+    typeof value.databaseStructure !== 'boolean' ||
+    typeof value.customerData !== 'boolean' ||
+    !isStringArray(value.tests) ||
+    typeof value.backupRequired !== 'boolean' ||
+    (value.independentApprovals !== 1 && value.independentApprovals !== 2) ||
+    typeof value.specialistRequired !== 'boolean' ||
+    typeof value.rollbackAvailable !== 'boolean' ||
+    typeof value.rollback !== 'string'
+  ) return null
+
+  return {
+    reportKey: value.reportKey,
+    reportGeneratedAt: value.reportGeneratedAt,
+    detected: value.detected,
+    recommendation: value.recommendation,
+    filesAffected: value.filesAffected,
+    productionConfiguration: value.productionConfiguration,
+    databaseStructure: value.databaseStructure,
+    customerData: value.customerData,
+    tests: value.tests,
+    backupRequired: value.backupRequired,
+    independentApprovals: value.independentApprovals,
+    specialistRequired: value.specialistRequired,
+    rollbackAvailable: value.rollbackAvailable,
+    rollback: value.rollback,
+  }
+}
+
+function toReviewDetailsJson(details: MaintenanceReviewDetails): Prisma.InputJsonObject {
+  const safe = sanitiseReviewDetails(details)
+  return {
+    ...safe,
+    filesAffected: [...safe.filesAffected],
+    tests: [...safe.tests],
+  }
 }
 
 function toRecord(row: {
@@ -32,6 +89,7 @@ function toRecord(row: {
   approvedById: string | null
   approvalState: string
   requiresSecondApproval: boolean
+  reviewDetails: Prisma.JsonValue | null
   executionState: string
   result: string | null
   rollbackRef: string | null
@@ -54,6 +112,7 @@ function toRecord(row: {
     requestedBy: row.requestedById,
     approvedBy: row.approvedById,
     requiresSecondApproval: row.requiresSecondApproval,
+    reviewDetails: parseReviewDetails(row.reviewDetails),
     result: row.result,
     rollbackRef: row.rollbackRef,
     testsPassed: row.testsPassed,
@@ -79,9 +138,11 @@ export async function listMaintenanceHistory(businessId: string, limit = 20): Pr
 /** Writes a record. Redaction runs again here, on purpose. */
 export async function saveMaintenanceRecord(
   businessId: string | null,
-  record: MaintenanceRecord
+  record: MaintenanceRecord,
+  existingTx?: Prisma.TransactionClient,
 ): Promise<StoredRecord> {
-  const row = await prisma.maintenanceAction.create({
+  const client = existingTx ?? prisma
+  const row = await client.maintenanceAction.create({
     data: {
       actionKey: record.actionKey.slice(0, 120),
       repairClass: record.repairClass,
@@ -93,6 +154,7 @@ export async function saveMaintenanceRecord(
       approvedById: record.approvedBy ?? null,
       approvalState: record.approvalState,
       requiresSecondApproval: record.requiresSecondApproval ?? false,
+      ...(record.reviewDetails ? { reviewDetails: toReviewDetailsJson(record.reviewDetails) } : {}),
       executionState: record.executionState,
       result: redactForHistory(record.result),
       rollbackRef: redactForHistory(record.rollbackRef),

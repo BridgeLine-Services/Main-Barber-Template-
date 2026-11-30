@@ -38,6 +38,16 @@ async function main() {
   await expectThrow(() => withTenant('', async () => 1), /must be identified/i, 'an empty tenant is refused before a transaction opens')
   await expectThrow(() => withTenant(null, async () => 1), /must be identified/i, 'a null tenant is refused')
   await expectThrow(() => withTenant("x'; select 1; --", async () => 1), /not valid/i, 'a malformed tenant is refused')
+  await expectThrow(
+    () => withTenantAndOrganization('ckbusiness1234', null, async () => 1),
+    /organization must be identified/i,
+    'a dual-scoped transaction refuses a missing organization boundary',
+  )
+  await expectThrow(
+    () => withTenantAndOrganization(null, 'ckorganizationA1', async () => 1),
+    /shop must be identified/i,
+    'a dual-scoped transaction refuses a missing business boundary',
+  )
   assert(assertTenantId('ckbusiness1234') === 'ckbusiness1234', 'a well-formed shop id passes through unchanged')
   const error = (() => { try { assertTenantId('') } catch (e) { return e } })()
   assert(error instanceof TenantContextError, 'the refusal is a named TenantContextError, not a generic crash')
@@ -89,17 +99,17 @@ async function main() {
 
   console.log('--- a failing transaction rolls back and still clears the context ---')
   await expectThrow(
-    () => withTenant('ckbusinessCCC3', async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.current_business_id', 'ckbusinessCCC3', true)`
-      throw new Error('simulated failure after the tenant was set')
+    () => withTenantAndOrganization('ckbusinessCCC3', 'ckorganizationF6', async () => {
+      throw new Error('simulated failure after both scopes were set')
     }),
     /simulated failure/i,
     'the original error is propagated to the caller',
   )
-  const afterFailure = await prisma.$queryRaw<Array<{ tenant: string | null }>>`
-    SELECT nullif(current_setting('app.current_business_id', true), '') AS tenant
+  const afterFailure = await prisma.$queryRaw<Array<{ business: string | null; organization: string | null }>>`
+    SELECT nullif(current_setting('app.current_business_id', true), '') AS business,
+           nullif(current_setting('app.current_organization_id', true), '') AS organization
   `
-  assert(afterFailure[0]?.tenant === null, 'a failed transaction leaves no tenant behind')
+  assert(afterFailure[0]?.business === null && afterFailure[0]?.organization === null, 'a failed transaction leaves neither scope behind')
 
   console.log('--- the staging SQL exists and is not applied ---')
   const { readFileSync, existsSync } = await import('node:fs')

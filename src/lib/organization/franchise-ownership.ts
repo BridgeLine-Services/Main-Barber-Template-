@@ -28,6 +28,15 @@ function overlaps(start: Date, end: Date | null, existingStart: Date, existingEn
   return start < (existingEnd ?? new Date(8640000000000000)) && existingStart < (end ?? new Date(8640000000000000))
 }
 
+export function parseFranchiseTransferDate(value: string, now = new Date()): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const transferAt = new Date(`${value}T00:00:00.000Z`)
+  if (Number.isNaN(transferAt.getTime()) || transferAt.toISOString().slice(0, 10) !== value) return null
+  const today = new Date(now)
+  today.setUTCHours(0, 0, 0, 0)
+  return transferAt >= today ? transferAt : null
+}
+
 async function eligibleFranchiseOwner(
   organizationId: string,
   userId: string,
@@ -130,12 +139,8 @@ export async function transferFranchiseOwner(
   const reason = input.reason.trim()
   if (reason.length < 10 || reason.length > 1000) return { ok: false, status: 400, error: 'Write a reason of at least 10 characters for the ownership transfer.' }
   if (!input.nextOwnerId || input.nextOwnerId === actorId) return { ok: false, status: 400, error: 'Choose a different eligible franchise owner.' }
-  const transferAt = /^\d{4}-\d{2}-\d{2}$/.test(input.effectiveFrom)
-    ? new Date(`${input.effectiveFrom}T00:00:00.000Z`)
-    : new Date(Number.NaN)
-  const today = new Date()
-  today.setUTCHours(0, 0, 0, 0)
-  if (Number.isNaN(transferAt.getTime()) || transferAt < today) return { ok: false, status: 400, error: 'Choose a valid transfer date that is not in the past.' }
+  const transferAt = parseFranchiseTransferDate(input.effectiveFrom)
+  if (!transferAt) return { ok: false, status: 400, error: 'Choose a valid transfer date that is not in the past.' }
 
   try {
     const result = await prisma.$transaction(async (tx) => {

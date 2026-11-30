@@ -15,6 +15,7 @@ export interface Assignment {
   effectiveFrom: string
   effectiveTo: string | null
   createdById: string | null
+  canRestore?: boolean
 }
 
 export interface ValidationResult {

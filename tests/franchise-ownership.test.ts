@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { can } from '../src/lib/organization/capabilities'
-import { franchisePeriodVerdict } from '../src/lib/organization/franchise-ownership'
+import { franchisePeriodVerdict, parseFranchiseTransferDate } from '../src/lib/organization/franchise-ownership'
 
 const service = readFileSync('src/lib/organization/franchise-ownership.ts', 'utf8')
 const transferRoute = readFileSync('src/app/api/dashboard/organization/franchises/[businessId]/transfer/route.ts', 'utf8')
+const assignmentManager = readFileSync('src/components/organization/AssignmentsManager.tsx', 'utf8')
 const invitationService = readFileSync('src/lib/organization/invitations.ts', 'utf8')
 
 test('franchise ownership is limited to the organization owner and corporate admin capabilities', () => {
@@ -21,6 +22,15 @@ test('franchise assignment dates reject invalid and reversed periods', () => {
   assert.equal(franchisePeriodVerdict('2026-12-10T00:00:00.000Z', '2026-12-11T00:00:00.000Z').ok, true)
 })
 
+test('transfer dates accept today and future dates but reject past or impossible dates', () => {
+  const now = new Date('2026-11-30T15:00:00.000Z')
+  assert.equal(parseFranchiseTransferDate('2026-11-30', now)?.toISOString(), '2026-11-30T00:00:00.000Z')
+  assert.equal(parseFranchiseTransferDate('2026-12-01', now)?.toISOString(), '2026-12-01T00:00:00.000Z')
+  assert.equal(parseFranchiseTransferDate('2026-11-29', now), null)
+  assert.equal(parseFranchiseTransferDate('2026-02-30', now), null)
+  assert.equal(parseFranchiseTransferDate('2026-11-30T00:00:00.000Z', now), null)
+})
+
 test('ownership transfer is confirmed, scoped, serializable, and preserves the prior assignment', () => {
   assert.match(transferRoute, /confirmed:\s*z\.literal\(true\)/)
   assert.match(service, /context\.locationBusinessIds\.includes\(businessId\)/)
@@ -28,6 +38,8 @@ test('ownership transfer is confirmed, scoped, serializable, and preserves the p
   assert.match(service, /effectiveTo:\s*transferAt/)
   assert.match(service, /previousAssignmentId:\s*current\.id/)
   assert.match(service, /organizationId:\s*context\.organizationId/)
+  assert.match(assignmentManager, /effectiveFrom: transferDate/)
+  assert.match(assignmentManager, /min=\{new Date\(\)\.toISOString\(\)\.slice\(0, 10\)\}/)
 })
 
 test('only active franchise owners may be assigned and overlapping ownership is refused', () => {

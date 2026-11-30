@@ -33,6 +33,7 @@ export type Capability =
   | 'reporting.customer.read'
   | 'announcements.read'
   | 'announcements.send'
+  | 'employee-groups.manage'
   | 'staff.assign'
   | 'financial.organization.read'
   | 'financial.location.read'
@@ -70,6 +71,7 @@ export const ROLE_CAPABILITIES: Record<OrgRole, Capability[]> = {
     'reporting.aggregate.read',
     'announcements.read',
     'announcements.send',
+    'employee-groups.manage',
     'staff.assign',
     'financial.organization.read',
     'financial.location.read',
@@ -87,6 +89,7 @@ export const ROLE_CAPABILITIES: Record<OrgRole, Capability[]> = {
     'reporting.aggregate.read',
     'announcements.read',
     'announcements.send',
+    'employee-groups.manage',
     'financial.organization.read',
     'config.audit.read',
     'franchise.manage',
@@ -99,6 +102,7 @@ export const ROLE_CAPABILITIES: Record<OrgRole, Capability[]> = {
     'reporting.aggregate.read',
     'announcements.read',
     'announcements.send',
+    'employee-groups.manage',
     'staff.assign',
     'financial.location.read',
   ],

@@ -64,7 +64,10 @@ export async function loadAssignments(context: OrgContext): Promise<AssignmentVi
   if (rows.length === 0) return []
 
   type Person = { id: string; name: string | null; email: string }
-  const [people, locations] = await Promise.all([
+  const endedFranchiseIds = rows
+    .filter((row) => row.role === 'FRANCHISE_OWNER' && row.effectiveTo !== null)
+    .map((row) => row.id)
+  const [people, locations, suspensions] = await Promise.all([
     prisma.user
       .findMany({
         where: { id: { in: Array.from(new Set(rows.map((row) => row.userId))) } },
@@ -72,7 +75,26 @@ export async function loadAssignments(context: OrgContext): Promise<AssignmentVi
       })
       .catch(() => [] as Person[]) as Promise<Person[]>,
     loadLocationStates(context),
+    endedFranchiseIds.length === 0
+      ? Promise.resolve([])
+      : prisma.organizationConfigAudit.findMany({
+          where: {
+            organizationId: context.organizationId,
+            entity: 'StaffLocationAssignment',
+            entityId: { in: endedFranchiseIds },
+            action: 'franchise.owner.suspended',
+          },
+          select: { entityId: true },
+        }),
   ])
+  const now = new Date()
+  const suspendedIds = new Set(suspensions.map((event) => event.entityId))
+  const occupiedFranchiseLocations = new Set(
+    rows
+      .filter((row) => row.role === 'FRANCHISE_OWNER' && (row.effectiveTo === null || row.effectiveTo > now))
+      .map((row) => row.businessId),
+  )
+  const statusByBusiness = new Map(locations.map((location) => [location.businessId, location.status]))
   const personById = new Map<string, Person>(people.map((person) => [person.id, person] as [string, Person]))
   const nameById = new Map<string, string>(
     locations.map((row) => [row.businessId, row.name ?? 'A location'] as [string, string]),
@@ -86,6 +108,12 @@ export async function loadAssignments(context: OrgContext): Promise<AssignmentVi
     effectiveFrom: row.effectiveFrom.toISOString(),
     effectiveTo: row.effectiveTo ? row.effectiveTo.toISOString() : null,
     createdById: row.createdById,
+    canRestore:
+      row.role === 'FRANCHISE_OWNER' &&
+      row.effectiveTo !== null &&
+      suspendedIds.has(row.id) &&
+      !occupiedFranchiseLocations.has(row.businessId) &&
+      !['closed', 'closing'].includes(statusByBusiness.get(row.businessId) ?? 'closed'),
     personName: personById.get(row.userId)?.name ?? 'Someone',
     personEmail: personById.get(row.userId)?.email ?? '',
     businessName: nameById.get(row.businessId) ?? 'A location',
@@ -198,7 +226,7 @@ export async function endAssignment(
         data: buildConfigAuditEntry({
           organizationId: context.organizationId,
           actorId,
-          action: 'assignment.end',
+          action: row.role === 'FRANCHISE_OWNER' ? 'franchise.owner.suspended' : 'assignment.end',
           entity: 'StaffLocationAssignment',
           entityId: assignmentId,
           summary: row.role === 'FRANCHISE_OWNER'

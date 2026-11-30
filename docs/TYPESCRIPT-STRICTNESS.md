@@ -111,3 +111,12 @@ fixed rather than suppressed:
 Not claimed: the repository-wide `strict` setting is still off, and `src/app/**` and most
 components remain outside the gate. Those are the next tranche, and they are measured before
 being added, as this one was.
+
+## Section 6–10 verification (2026-11-30)
+
+The staged gate still covers `src/lib/organization/**`, `src/lib/payments/**`, and
+`src/lib/pay/**`. The new employee-group and announcement-channel code is inside that gate;
+`npm run typecheck` passed both the normal and strict checks after these additions. No global
+compiler setting or suppression was added. The announcement snapshot guard also fails closed
+for an empty recipient list, and the delivery queue runs after the in-app announcement
+transaction so a queue failure cannot roll back the inbox post.

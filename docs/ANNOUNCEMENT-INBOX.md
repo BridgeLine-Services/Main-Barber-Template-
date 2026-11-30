@@ -1,7 +1,6 @@
 # The organization announcement inbox
 
-Written 2026-11-23. This describes the in-app half of Priority 3, part E. There is no email
-or SMS delivery anywhere in this feature, and nothing here calls a delivery provider.
+Updated 2026-11-30. This documents the organization announcement inbox, employee groups, recipient review, and queued delivery. Email uses the existing notification worker; SMS remains disabled by default and requires a current, shop-specific staff opt-in when enabled.
 
 ## What a person sees
 
@@ -17,17 +16,24 @@ than shown an error.
 
 ## How an audience becomes a delivery
 
-1. The sender picks everyone, regions, or specific locations in the form.
-2. `planDelivery` resolves that audience against the sender's own locations, not the whole
-   organization, so "everyone" from a regional manager means everyone in their regions.
-   `limitToSenderScope` then runs again as a second guard.
-3. Closed locations are dropped by the existing resolver. A send that matches nothing is
-   refused with a sentence explaining why, and nothing is written.
-4. The resolved set is stored on the announcement as `resolvedBusinessIds`, fixed at send
-   time. Reading is decided from that set, never by re-resolving the declared audience,
-   because a later region change must not re-address something already sent.
-5. The send is recorded in the existing `OrganizationConfigAudit` through
-   `buildConfigAuditEntry`, so the configuration history has one kind of entry, not two.
+1. The sender selects everyone, regions, specific locations, or a saved employee group.
+2. `planDelivery` resolves the audience only within the sender's server-resolved locations.
+   Groups are looked up by organization and rechecked for active membership and current
+   open-location assignments; no recipient list from the browser is accepted.
+3. Before publishing, the server returns in-app, email, and SMS counts plus plain-language
+   exclusions. SMS is off by default. Confirmation re-resolves the audience; a changed
+   recipient set returns an updated preview and requires another confirmation.
+4. `resolvedBusinessIds` and `recipientUserIds` snapshot delivery scope at send time. Later
+   group changes cannot rewrite who the announcement targeted. Repeated confirmation uses
+   a unique idempotency key.
+5. The announcement, recipient snapshot, and audit record commit before outbound notifications
+   are queued. A queue failure is returned as a warning and does not undo in-app publication.
+   Email and SMS are only reported as queued; the existing worker records SENT only after
+   provider acceptance. At send time it rechecks active membership, current location assignment,
+   and the recipient address; SMS also rechecks the shop-specific consent and recorded phone.
+   Provider exceptions use bounded exponential backoff (four attempts maximum). A stale
+   in-progress announcement is marked for review rather than automatically resent, because the
+   provider may have accepted it before the worker stopped.
 
 ## Read status
 
@@ -38,46 +44,45 @@ addressed to locations the reader is not part of is refused. An announcement fro
 organization answers 404 rather than 403, so its existence is not confirmed.
 
 A failed read of receipts shows announcements as new instead of claiming they were seen.
+Group announcements are visible only to users in the saved send-time recipient snapshot.
 
-## The migration, and why it was needed
+## Employee groups and migrations
 
-The stored announcement had an audience but no recipients and no read state, so read status
-could not be tracked at all. The smallest additive change is one table plus one column:
+`OrganizationEmployeeGroup` and `OrganizationEmployeeGroupMember` are additive,
+organization-scoped tables. Group names are unique within an organization; memberships
+are unique per group and employee. Managers create, edit, deactivate, and reactivate groups
+through session-scoped routes. Adding a member requires active organization membership and a
+current assignment to an open location the manager may access. Suspended or unassigned
+members stay visible for cleanup but are excluded from new sends.
 
-- `OrganizationAnnouncementRead` (id, announcementId, organizationId, userId, readAt) with
-  a unique key on `(announcementId, userId)` and two cascading foreign keys.
-- `OrganizationAnnouncement.resolvedBusinessIds` as a non-null text array defaulting to an
-  empty set.
-
-`prisma/migrations/20261123140000_organization_announcement_delivery` contains exactly
-that. It drops nothing, alters nothing existing, and deletes no row. Its status must be
-verified independently in each environment with `prisma migrate status`; the current
-workspace could not access the database connection, so no applied/pending state is claimed.
-The inbox fails closed rather than showing or marking anything when its schema is unavailable.
-
-The empty default means an announcement written before this column existed would resolve to
-"delivered to nobody" and stay invisible. Nothing in the application wrote an announcement
-before this change, so no legitimate row is hidden by that default.
+Migration `20261130120000_organization_employee_groups_and_announcement_snapshots` adds
+those two tables plus `OrganizationAnnouncement.recipientUserIds` and `idempotencyKey`.
+Migration `20261130140000_announcement_staff_delivery_safety` adds an optional staff-user link
+to queued notification records so the worker can revalidate recipients at send time; deleting a
+staff account clears only that link, not the delivery history. Both migrations preserve existing
+announcements and read receipts. Migration status still
+must be verified independently in each environment; this workspace has no usable
+`DATABASE_URL`, so no applied/pending state is claimed. Production RLS is not enabled here.
 
 ## Tests
 
-`tests/organization-announcement-inbox.test.ts` covers approved audience restrictions,
-closed locations, wrong-organization access, read-status isolation, unread-count scoping,
-unauthorized senders, sender scope, unknown audience types, server-side length limits,
-empty states, the server boundary checked in source, and mobile/accessibility guards. It needs
-no database.
+`tests/organization-announcement-inbox.test.ts` covers group audience resolution and
+snapshot visibility, closed locations, wrong-organization access, unread scoping,
+confirmation and accessibility guards without a database. `tests/employee-groups.test.ts`
+and `tests/announcement-channels.test.ts` cover persisted membership, isolation, active
+assignments, exclusions, consent, and queue idempotency; they require a configured disposable
+test database.
 
 ## Current boundaries and decisions
 
-- Announcements remain **in-app only**. No external email or SMS channel was approved or
-  added; the send response continues to disclose `delivery: 'in-app-only'`.
-- The sidebar shows a capped unread badge from one organization/user/location-scoped count
-  query. Closed locations are excluded by the resolved membership scope, and database errors
-  suppress the badge rather than displaying a false zero.
-- Named employee groups could help target role-specific guidance, but there is no persisted
-  group membership model or approved definition of who can create and maintain group members.
-  Named groups are therefore deferred; new sends remain limited to all, region, and location.
-  The legacy saved-location-set audience is read-only and is not offered for new sends.
+- In-app announcements remain the inbox source of truth. Email and SMS use the existing
+  notification worker. SMS stays off when no provider is configured or no selected shop
+  enables the channel; when enabled, current shop-specific employee consent is still required.
+- The sidebar unread count scopes location audiences to the viewer's accessible locations
+  and group audiences to the saved recipient snapshot. Database errors suppress the badge
+  rather than displaying a false zero.
+- Existing legacy group records remain readable as saved location sets. New group sends use
+  the new employee-group membership model and immutable recipient snapshots.
 - Migration application status remains unverified here. Check each configured database with
   `prisma migrate status`; do not infer it from the migration directory or run a production
   migration without the required approval.

@@ -9,6 +9,8 @@ import { emptyStateMessage } from '@/lib/organization/announcement-inbox'
 import { loadAnnouncementInbox } from '@/lib/organization/announcement-delivery'
 import { resolveOrganizationContext } from '@/lib/organization/resolve'
 import { AnnouncementInbox, type AnnouncementItemView, type ComposeLocation } from '@/components/organization/AnnouncementInbox'
+import { EmployeeGroupManager, type EligibleEmployee, type EmployeeGroupOption } from '@/components/organization/EmployeeGroupManager'
+import { canManageEmployeeGroups, listEligibleEmployees, listEmployeeGroups } from '@/lib/organization/employee-groups'
 
 /**
  * The organization announcement inbox.
@@ -109,6 +111,25 @@ export default async function AnnouncementsPage() {
 
   const items: AnnouncementItemView[] = inbox.items
   const emptyCopy = emptyStateMessage(viewer, inbox.deliveredToOrganization)
+  const managesGroups = canManageEmployeeGroups(context)
+  let groups: EmployeeGroupOption[] = []
+  let employees: EligibleEmployee[] = []
+  if (maySend) {
+    try {
+      const rows = await listEmployeeGroups(context, managesGroups)
+      groups = rows.map((group) => ({
+        id: group.id,
+        name: group.name,
+        description: managesGroups ? group.description : null,
+        active: group.active,
+        ...(managesGroups ? { memberIds: group.memberIds, members: group.members } : {}),
+      }))
+      if (managesGroups) employees = await listEligibleEmployees(context)
+    } catch {
+      groups = []
+      employees = []
+    }
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -122,7 +143,7 @@ export default async function AnnouncementsPage() {
           {describeRole(context.role)} · Locations you can act on: {context.locationBusinessIds.length}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          These appear in the app only. No email or text message is sent.
+          Announcements appear in the app. Eligible email is queued; text messages stay off by default.
         </p>
       </div>
 
@@ -136,11 +157,14 @@ export default async function AnnouncementsPage() {
         </p>
       )}
 
+      {managesGroups && <EmployeeGroupManager groups={groups} employees={employees} canManage={managesGroups} />}
+
       <AnnouncementInbox
         items={items}
         canSend={maySend}
         locations={composeLocations}
         regions={regions}
+        groups={groups.filter((group) => group.active)}
         emptyCopy={emptyCopy}
       />
 

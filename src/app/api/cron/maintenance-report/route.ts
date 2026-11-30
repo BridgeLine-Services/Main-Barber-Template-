@@ -9,7 +9,8 @@ export const maxDuration = 60
  * source cannot answer, the section says so: a report that cannot check security advisories
  * offline says it could not check them, rather than implying the shop is clear.
  *
- * Nothing is written and nothing is repaired. Generation is a read-only operation.
+ * The generated snapshot is persisted as an immutable report record. No repair, deployment,
+ * migration, or production configuration change is performed.
  */
 
 import { NextRequest, NextResponse } from 'next/server'

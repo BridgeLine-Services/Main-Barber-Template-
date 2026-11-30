@@ -377,6 +377,10 @@ export const FIXTURES = {
     { id: 'rls_test_biz_a', slug: 'rls-test-tenant-a', name: 'RLS Test Shop A', customer: 'rls_test_cust_a', barber: 'rls_test_barber_a', service: 'rls_test_service_a', appointment: 'rls_test_appt_a' },
     { id: 'rls_test_biz_b', slug: 'rls-test-tenant-b', name: 'RLS Test Shop B', customer: 'rls_test_cust_b', barber: 'rls_test_barber_b', service: 'rls_test_service_b', appointment: 'rls_test_appt_b' },
   ],
+  organizations: [
+    { id: 'rls_test_org_a', slug: 'rls-test-org-a', name: 'RLS Test Organization A', businessId: 'rls_test_biz_a', userId: 'rls_test_user_a', customerId: 'rls_test_org_cust_a', locationId: 'rls_test_org_loc_a', assignmentId: 'rls_test_org_asg_a', templateId: 'rls_test_org_tpl_a', requestId: 'rls_test_org_req_a' },
+    { id: 'rls_test_org_b', slug: 'rls-test-org-b', name: 'RLS Test Organization B', businessId: 'rls_test_biz_b', userId: 'rls_test_user_b', customerId: 'rls_test_org_cust_b', locationId: 'rls_test_org_loc_b', assignmentId: 'rls_test_org_asg_b', templateId: 'rls_test_org_tpl_b', requestId: 'rls_test_org_req_b' },
+  ],
 } as const
 
 function seedFixtures(target: string) {
@@ -399,6 +403,31 @@ function seedFixtures(target: string) {
 
       INSERT INTO "Appointment" (id, "confirmationNumber", "customerAccessToken", "businessId", "customerId", "barberId", "serviceId", "startTime", "endTime", "createdAt", "updatedAt")
       VALUES ('${tenant.appointment}', 'RLSTEST${suffix.toUpperCase()}', 'rls-test-token-${suffix}-${'0'.repeat(24)}', '${tenant.id}', '${tenant.customer}', '${tenant.barber}', '${tenant.service}', now() + interval '1 day', now() + interval '1 day 30 minutes', now(), now());
+      `,
+    )
+  }
+
+  for (const organization of FIXTURES.organizations) {
+    psql(
+      adminUrl(target),
+      `
+      INSERT INTO "Organization" (id, name, slug, "createdAt", "updatedAt")
+      VALUES ('${organization.id}', '${organization.name}', '${organization.slug}', now(), now());
+
+      INSERT INTO "OrganizationLocation" (id, "organizationId", "businessId", status, "createdAt", "updatedAt")
+      VALUES ('${organization.locationId}', '${organization.id}', '${organization.businessId}', 'active', now(), now());
+
+      INSERT INTO "StaffLocationAssignment" (id, "organizationId", "userId", "businessId", role, "effectiveFrom", "createdAt", "updatedAt")
+      VALUES ('${organization.assignmentId}', '${organization.id}', '${organization.userId}', '${organization.businessId}', 'BARBER', now(), now(), now());
+
+      INSERT INTO "CustomerLocationLink" (id, "organizationId", "customerId", "businessId", "consentText", "consentedAt")
+      VALUES ('rls_test_link_${organization.id.slice(-1)}', '${organization.id}', '${organization.customerId}', '${organization.businessId}', 'Synthetic RLS test consent', now());
+
+      INSERT INTO "OrganizationServiceTemplate" (id, "organizationId", name, "durationMinutes", "defaultPriceCents", "createdAt", "updatedAt")
+      VALUES ('${organization.templateId}', '${organization.id}', 'RLS Test Service', 30, 2500, now(), now());
+
+      INSERT INTO "OrganizationServicePriceRequest" (id, "organizationId", "templateId", "businessId", "priceCents", "requestedById", "createdAt", "updatedAt")
+      VALUES ('${organization.requestId}', '${organization.id}', '${organization.templateId}', '${organization.businessId}', 3000, '${organization.userId}', now(), now());
       `,
     )
   }
@@ -593,7 +622,27 @@ function main() {
       assert(businessRows === '1', `tenant ${label} sees exactly one Business row (got ${businessRows})`)
     }
 
-    console.log('\n6. A session with no tenant set sees nothing at all (fail closed)')
+    console.log('\n6. Organization and dual-scoped rows require both independent boundaries')
+    const [organizationA, organizationB] = FIXTURES.organizations
+    const orgOnly = psqlAppTx(`BEGIN; SET LOCAL app.current_organization_id = '${organizationA.id}'; SELECT count(*) FROM "Organization"; COMMIT;`)
+    assert(orgOnly === '1', `an organization-only context sees its own organization root (got ${orgOnly})`)
+    const dualTables = ['OrganizationLocation', 'StaffLocationAssignment', 'CustomerLocationLink', 'OrganizationServicePriceRequest'] as const
+    for (const table of dualTables) {
+      const organizationOnly = psqlAppTx(`BEGIN; SET LOCAL app.current_organization_id = '${organizationA.id}'; SELECT count(*) FROM "${table}"; COMMIT;`)
+      const businessOnly = psqlAppTx(`BEGIN; SET LOCAL app.current_business_id = '${organizationA.businessId}'; SELECT count(*) FROM "${table}"; COMMIT;`)
+      const mismatched = psqlAppTx(`BEGIN; SET LOCAL app.current_business_id = '${organizationB.businessId}'; SET LOCAL app.current_organization_id = '${organizationA.id}'; SELECT count(*) FROM "${table}"; COMMIT;`)
+      const matching = psqlAppTx(`BEGIN; SET LOCAL app.current_business_id = '${organizationA.businessId}'; SET LOCAL app.current_organization_id = '${organizationA.id}'; SELECT count(*) FROM "${table}"; COMMIT;`)
+      assert(organizationOnly === '0', `${table} is hidden with organization context only`)
+      assert(businessOnly === '0', `${table} is hidden with business context only`)
+      assert(mismatched === '0', `${table} is hidden when organization and business contexts disagree`)
+      assert(matching === '1', `${table} is visible only when both matching contexts are set`)
+    }
+    const missingOrganization = psqlAppTx(`BEGIN; SET LOCAL app.current_business_id = '${organizationA.businessId}'; SELECT count(*) FROM "OrganizationLocation"; COMMIT;`)
+    assert(missingOrganization === '0', `a missing organization boundary returns no dual-scoped location (got ${missingOrganization})`)
+    const missingBusiness = psqlAppTx(`BEGIN; SET LOCAL app.current_organization_id = '${organizationA.id}'; SELECT count(*) FROM "OrganizationLocation"; COMMIT;`)
+    assert(missingBusiness === '0', `a missing business boundary returns no dual-scoped location (got ${missingBusiness})`)
+
+    console.log('\n7. A session with no tenant set sees nothing at all (fail closed)')
     const unset = psqlApp(`SELECT count(*) FROM "Appointment"`)
     assert(unset === '0', `no tenant set returns no appointments (got ${unset})`)
 
@@ -630,22 +679,35 @@ function main() {
       assert(Number(survived) > 0, 'the other tenant still has its services')
     }
 
+    const dualInsertError = psqlExpectFailure(
+      appUrl(scratch),
+      `BEGIN; SET LOCAL app.current_business_id = '${organizationA.businessId}'; SET LOCAL app.current_organization_id = '${organizationA.id}';
+       INSERT INTO "CustomerLocationLink" (id, "organizationId", "customerId", "businessId", "consentText", "consentedAt")
+       VALUES ('rls_test_forged_link', '${organizationA.id}', 'rls_test_forged_customer', '${organizationB.businessId}', 'Forged scope', now()); COMMIT;`,
+      true,
+    )
+    assert(/row-level security/i.test(dualInsertError), 'a forged dual-scoped insert is rejected by both-boundary WITH CHECK')
+    const forgedRow = psql(adminUrl(scratch), `SELECT count(*) FROM "CustomerLocationLink" WHERE id = 'rls_test_forged_link'`)
+    assert(forgedRow === '0', 'the rejected dual-scoped insert leaves no row behind')
+    const dualUpdate = psqlAppTx(`BEGIN; SET LOCAL app.current_business_id = '${organizationA.businessId}'; SET LOCAL app.current_organization_id = '${organizationA.id}'; WITH changed AS (UPDATE "CustomerLocationLink" SET "consentText" = 'Hijacked' WHERE "businessId" = '${organizationB.businessId}' RETURNING 1) SELECT count(*) FROM changed; COMMIT;`)
+    assert(dualUpdate === '0', 'a mismatched dual-scoped update changes no rows')
+
     console.log('\n8. The tenant setting never survives its transaction (pooled connections stay safe)')
     const leaked = psqlAppTx(
-      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}'; COMMIT; SELECT coalesce(current_setting('app.current_business_id', true), '')`,
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}'; SET LOCAL app.current_organization_id = '${organizationA.id}'; COMMIT; SELECT coalesce(current_setting('app.current_business_id', true), '') || '|' || coalesce(current_setting('app.current_organization_id', true), '')`,
     )
-    assert(leaked === '', `app.current_business_id is cleared after commit (saw "${leaked}")`)
+    assert(leaked === '|', `both transaction-local contexts are cleared after commit (saw "${leaked}")`)
 
     const rolledBack = psqlAppTx(
-      `BEGIN; SET LOCAL app.current_business_id = '${tenantB}'; ROLLBACK; SELECT coalesce(current_setting('app.current_business_id', true), '')`,
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantB}'; SET LOCAL app.current_organization_id = '${organizationB.id}'; ROLLBACK; SELECT coalesce(current_setting('app.current_business_id', true), '') || '|' || coalesce(current_setting('app.current_organization_id', true), '')`,
     )
-    assert(rolledBack === '', `app.current_business_id is cleared after rollback (saw "${rolledBack}")`)
+    assert(rolledBack === '|', `both transaction-local contexts are cleared after rollback (saw "${rolledBack}")`)
 
     const contamination = psqlAppTx(
-      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}'; COMMIT;
-       BEGIN; SELECT count(*) FROM "Appointment"; COMMIT;`,
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}'; SET LOCAL app.current_organization_id = '${organizationA.id}'; COMMIT;
+       BEGIN; SELECT count(*) FROM "CustomerLocationLink"; COMMIT;`,
     )
-    assert(contamination === '0', `the next transaction starts with no tenant (saw ${contamination})`)
+    assert(contamination === '0', `the next transaction starts with neither tenant context (saw ${contamination})`)
 
     // One session: a transaction that blows up and is rolled back must leave no
     // tenant behind for the transaction that follows it on the same connection.

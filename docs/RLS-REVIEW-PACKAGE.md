@@ -1,16 +1,21 @@
 # RLS review package
 
-Production RLS remains **off**. This review does not enable it, alter database roles,
-or connect to any database. The revised policy template and harness have not yet been
-executed in PostgreSQL after the changes below.
+Production RLS remains **off**. This review does not enable it, alter deployed database roles,
+or connect to a production database. The policy template and disposable-database harness are
+updated here; local execution was unavailable because this workspace has no PostgreSQL client
+or database. The pull-request matrix makes the disposable PostgreSQL run mandatory.
 
 ## Current code changes
 
 - The planner now treats `User` as shop-scoped because the model has `businessId`, and
   statically checks every classified model against its policy class.
-- The staged policy now includes indirect scopes for `Schedule`, `OrderItem`, and
-  `TwoFactorRecoveryCode`; organization invitations; and both scopes for models carrying
-  shop and organization keys.
+- The staged policy includes indirect scopes for `Schedule`, `OrderItem`, and
+  `TwoFactorRecoveryCode`; organization invitations; and one combined policy for dual-key
+  models. Each dual-key row requires both its session-derived business and organization
+  contexts; PostgreSQL permissive-policy OR semantics cannot let either boundary alone grant access.
+- `withTenantScope()` supports business-only, organization-only, dual-boundary, nested
+  transaction-client propagation, and transaction-local cleanup. The staging test covers
+  context behavior; application-wide adoption remains a separate rollout gate.
 - Platform RLS access is role-based (`barber_platform` membership), not a custom session
   variable. Stage 1 no longer grants that group to `barber_app`.
 - The status and reconciliation tools require explicit database URLs and do not fall back
@@ -24,11 +29,13 @@ executed in PostgreSQL after the changes below.
 | Claim | Evidence / state |
 |---|---|
 | Model classification | `scripts/rls-plan.ts --check`; static comparison in `tests/rls-reconciliation.test.ts` |
-| Gift-card scoped history query | `tests/gift-cards.test.ts` (database-backed; not run in this environment) |
-| RLS policy execution | Not run after this update; requires isolated PostgreSQL test setup |
-| Application runtime with RLS enabled | Not proven; no staging run as `barber_app` |
-| Organization context | Not wired; no application helper currently sets `app.current_organization_id` |
-| Support authorization and audit from app route | Not proven by the RLS harness; existing platform API gates/audit still need route-level review |
+| Dual-key policy shape | Static reconciliation asserts both settings in `USING` and `WITH CHECK`; disposable harness tests both matching and mismatched boundaries |
+| Transaction-local context | `tests/rls-staging.test.ts` covers business, organization, combined, nested, concurrent, commit, and rollback context behavior |
+| PostgreSQL policy execution | Harness is required in the PR matrix; local execution skipped because `psql`/PostgreSQL are unavailable |
+| Application runtime with RLS enabled | Not proven; no staging run of the full application as `barber_app` |
+| Organization query adoption | Helper exists, but organization query call sites have not all been moved into scoped transaction clients |
+| Route audit | Payment endpoints with missing business context were reviewed and fail closed; the inventory's remaining static flags still need individual review |
+| Support authorization and audit from app route | Not proven by the RLS harness; platform routes still need route-level review |
 | Production RLS / production role configuration | Not inspected or changed |
 
 ## Remaining rollout gates

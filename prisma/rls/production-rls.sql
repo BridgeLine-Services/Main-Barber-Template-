@@ -75,8 +75,8 @@ ALTER ROLE barber_app NOSUPERUSER;
 --   Business
 -- Indirectly scoped through a parent businessId:
 --   Schedule -> Barber, OrderItem -> ShopOrder, TwoFactorRecoveryCode -> User
--- OrganizationServicePriceRequest also carries businessId, but is governed by its
--- organizationId policy below because it belongs to an organization-level approval flow.
+-- OrganizationServicePriceRequest carries both keys; its combined organization-and-shop
+-- policy below requires both transaction-local contexts.
 
 DO $$
 DECLARE
@@ -131,15 +131,11 @@ DECLARE
     -- Maintenance history (migration 20261120090000): a shop's repair record.
     -- Added with the table, so it is never the one table left unprotected.
     'MaintenanceAction',
-    -- Organization layer (migration 20261120150000): the rows that still belong to
-    -- one shop. A location link, a staff assignment, a price exception, a customer
-    -- consent and the referral tables are all scoped by businessId.
-    'OrganizationLocation','StaffLocationAssignment',
-    'OrganizationServicePriceException','CustomerLocationLink',
+    -- A price exception has businessId only; its organization is reached through the
+    -- service template, so this policy stays business-scoped.
+    'OrganizationServicePriceException',
+    -- Referral tables are shop-scoped.
     'ReferralProgram','ReferralCode','ReferralAttribution',
-    -- Staff SMS consent also appears in the organization list below: it carries both keys,
-    -- so it needs the shop policy and the organization policy.
-    'StaffSmsConsent',
     -- Referral rewards (businessId direct): the ledger of what a customer earned and
     -- the immutable events behind it. Added after the enforcement test caught both.
     'ReferralReward','ReferralRewardEvent',
@@ -236,19 +232,22 @@ END $$;
 DO $$
 DECLARE
   t_org TEXT[] := ARRAY[
-    'Organization','OrganizationMember','OrganizationInvitation',
-    'OrganizationBrandSettings','OrganizationReportingConfiguration',
+'Organization','OrganizationMember','OrganizationInvitation',
+  'OrganizationEmployeeGroup','OrganizationEmployeeGroupMember',
+  'OrganizationBrandSettings','OrganizationReportingConfiguration',
     'OrganizationServiceTemplate',
-    -- These rows carry both organizationId and businessId. The business policy
-    -- keeps single-shop access scoped; this policy permits authorized org flows.
+    -- These rows carry both organizationId and businessId and are governed by one
+    -- combined policy: both authorized boundaries must match (not either one alone).
     'OrganizationLocation','StaffLocationAssignment','CustomerLocationLink',
-    -- Price requests carry businessId too, but are owned and authorized by an organization.
     'OrganizationServicePriceRequest',
     'OrganizationAnnouncement','OrganizationAnnouncementRead','OrganizationConfigAudit',
     -- Staff SMS consent (migration 20261129234811): an employee's own consent, kept apart
-    -- from the customer consent log. Carries businessId and organizationId, so it is
-    -- policed like the other dual-scoped rows.
+    -- from the customer consent log. The organization key is nullable for standalone shops.
     'StaffSmsConsent'
+  ];
+  t_dual TEXT[] := ARRAY[
+    'OrganizationLocation','StaffLocationAssignment','CustomerLocationLink',
+    'OrganizationServicePriceRequest','StaffSmsConsent'
   ];
   tbl TEXT;
   tenant_col TEXT;
@@ -266,14 +265,34 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY',  tbl);
     EXECUTE format('DROP POLICY IF EXISTS organization_isolation ON %I', tbl);
-    EXECUTE format(
-      'CREATE POLICY organization_isolation ON %I '
-      'USING ((current_user = ''barber_platform'' OR pg_has_role(current_user, ''barber_platform'', ''member'')) '
-      '  OR %I = NULLIF(current_setting(''app.current_organization_id'', true), '''')) '
-      'WITH CHECK ((current_user = ''barber_platform'' OR pg_has_role(current_user, ''barber_platform'', ''member'')) '
-      '  OR %I = NULLIF(current_setting(''app.current_organization_id'', true), ''''))',
-      tbl, tenant_col, tenant_col
-    );
+    IF tbl = ANY(t_dual) AND EXISTS (
+      SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = tbl AND column_name = 'businessId'
+    ) THEN
+      -- Remove the old permissive business policy before replacing it with one policy
+      -- that requires both keys. PostgreSQL ORs permissive policies, so separate
+      -- business and organization policies would let either boundary stand alone.
+      EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+      EXECUTE format(
+        'CREATE POLICY organization_isolation ON %I '
+        'USING ((current_user = ''barber_platform'' OR pg_has_role(current_user, ''barber_platform'', ''member'')) '
+        '  OR ("businessId" = NULLIF(current_setting(''app.current_business_id'', true), '''') '
+        '      AND ("organizationId" IS NULL OR "organizationId" = NULLIF(current_setting(''app.current_organization_id'', true), '''')))) '
+        'WITH CHECK ((current_user = ''barber_platform'' OR pg_has_role(current_user, ''barber_platform'', ''member'')) '
+        '  OR ("businessId" = NULLIF(current_setting(''app.current_business_id'', true), '''') '
+        '      AND ("organizationId" IS NULL OR "organizationId" = NULLIF(current_setting(''app.current_organization_id'', true), ''''))))',
+        tbl
+      );
+    ELSE
+      EXECUTE format(
+        'CREATE POLICY organization_isolation ON %I '
+        'USING ((current_user = ''barber_platform'' OR pg_has_role(current_user, ''barber_platform'', ''member'')) '
+        '  OR %I = NULLIF(current_setting(''app.current_organization_id'', true), '''')) '
+        'WITH CHECK ((current_user = ''barber_platform'' OR pg_has_role(current_user, ''barber_platform'', ''member'')) '
+        '  OR %I = NULLIF(current_setting(''app.current_organization_id'', true), ''''))',
+        tbl, tenant_col, tenant_col
+      );
+    END IF;
   END LOOP;
 END $$;
 
