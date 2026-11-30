@@ -137,6 +137,9 @@ DECLARE
     'OrganizationLocation','StaffLocationAssignment',
     'OrganizationServicePriceException','CustomerLocationLink',
     'ReferralProgram','ReferralCode','ReferralAttribution',
+    -- Staff SMS consent also appears in the organization list below: it carries both keys,
+    -- so it needs the shop policy and the organization policy.
+    'StaffSmsConsent',
     -- Referral rewards (businessId direct): the ledger of what a customer earned and
     -- the immutable events behind it. Added after the enforcement test caught both.
     'ReferralReward','ReferralRewardEvent',
@@ -240,7 +243,11 @@ DECLARE
     'OrganizationLocation','StaffLocationAssignment','CustomerLocationLink',
     -- Price requests carry businessId too, but are owned and authorized by an organization.
     'OrganizationServicePriceRequest',
-    'OrganizationAnnouncement','OrganizationAnnouncementRead','OrganizationConfigAudit'
+    'OrganizationAnnouncement','OrganizationAnnouncementRead','OrganizationConfigAudit',
+    -- Staff SMS consent (migration 20261129234811): an employee's own consent, kept apart
+    -- from the customer consent log. Carries businessId and organizationId, so it is
+    -- policed like the other dual-scoped rows.
+    'StaffSmsConsent'
   ];
   tbl TEXT;
   tenant_col TEXT;
