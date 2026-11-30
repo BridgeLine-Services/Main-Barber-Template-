@@ -40,7 +40,7 @@ const TENANT_TABLES = [
   'OrganizationAnnouncementRead','OrganizationConfigAudit',
   'OrganizationLocation','StaffLocationAssignment',
   'OrganizationServicePriceException','OrganizationServicePriceRequest','CustomerLocationLink',
-  'ReferralProgram','ReferralCode','ReferralAttribution',
+  'ReferralProgram','ReferralCode','ReferralAttribution','StaffSmsConsent',
   // referral rewards + website content history: direct businessId, added after the
   // enforcement test caught them missing from the SQL protection list
   'ReferralReward','ReferralRewardEvent','WebsiteContentVersion',
