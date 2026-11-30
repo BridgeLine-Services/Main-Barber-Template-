@@ -183,6 +183,12 @@ for (const path of ['src/app/api/dashboard/organization/assignments/route.ts', '
   ok(path + ' never takes an organization id from the body', !/body\.organizationId/.test(source))
 }
 
+const assignmentUi = read('src/components/organization/AssignmentsManager.tsx')
+ok('ended franchise assignments can be restored without deleting history', /rows\('Ended', ended, false, true\)/.test(assignmentUi) && /Restore franchise access/.test(assignmentUi))
+ok('restore is offered only for an audited suspension with no overlapping owner', /showRestore && row\.role === 'FRANCHISE_OWNER' && row\.canRestore && canManageFranchise && franchiseOwnerIds\.includes\(row\.userId\)/.test(assignmentUi))
+ok('only explicit suspension audit events make an ended owner assignment restorable', service.includes("action: row.role === 'FRANCHISE_OWNER' ? 'franchise.owner.suspended' : 'assignment.end'") && service.includes('suspendedIds.has(row.id)'))
+ok('restore requires an explicit confirmation and uses the session-scoped assignment endpoint', /I confirm this restores access to this location/.test(assignmentUi) && /role: 'FRANCHISE_OWNER'[\s\S]*confirmed: true/.test(assignmentUi))
+
 console.log('')
 console.log('Staff assignments: ' + passed + ' passed, ' + failed + ' failed')
 if (failed > 0) process.exit(1)

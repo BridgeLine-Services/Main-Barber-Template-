@@ -40,7 +40,8 @@ const TENANT_ID = /^[A-Za-z0-9_-]{8,64}$/
 function assertId(value: string | null | undefined, what: string): string {
   const trimmed = (value ?? '').trim()
   if (!trimmed) {
-    throw new TenantContextError(`A ${what} must be identified before tenant-scoped data can be read or written.`)
+    const article = what === 'organization' ? 'An' : 'A'
+    throw new TenantContextError(`${article} ${what} must be identified before tenant-scoped data can be read or written.`)
   }
   if (!TENANT_ID.test(trimmed)) {
     throw new TenantContextError(`That ${what} identifier is not valid.`)
@@ -164,7 +165,9 @@ export async function withTenantAndOrganization<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
   existingTx?: Prisma.TransactionClient,
 ): Promise<T> {
-  return withTenantScope({ businessId, organizationId }, fn, existingTx)
+  const business = assertTenantId(businessId)
+  const organization = assertOrganizationId(organizationId)
+  return withTenantScope({ businessId: business, organizationId: organization }, fn, existingTx)
 }
 
 /** Read the tenant currently bound to this transaction, or null. Diagnostic only. */

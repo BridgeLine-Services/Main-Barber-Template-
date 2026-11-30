@@ -17,6 +17,7 @@ export interface RowView {
   effectiveTo: string | null
   state: string
   stateWords: string
+  canRestore?: boolean
 }
 
 interface Props {
@@ -50,6 +51,7 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
   const [endConfirmed, setEndConfirmed] = useState(false)
   const [transferReason, setTransferReason] = useState('')
   const [transferConfirmed, setTransferConfirmed] = useState(false)
+  const [restoreConfirmed, setRestoreConfirmed] = useState(false)
   const [from, setFrom] = useState(new Date().toISOString().slice(0, 10))
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -160,7 +162,7 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
         : '/api/dashboard/organization/assignments/' + row.id,
       'POST',
       franchiseTransfer
-        ? { assignmentId: row.id, nextOwnerId: transferTo, effectiveFrom: new Date(transferDate + 'T00:00:00').toISOString(), reason: transferReason.trim(), confirmed: true }
+        ? { assignmentId: row.id, nextOwnerId: transferTo, effectiveFrom: transferDate, reason: transferReason.trim(), confirmed: true }
         : { destinationBusinessId: transferTo, effectiveFrom: new Date(transferDate + 'T00:00:00').toISOString() },
       franchiseTransfer ? 'Ownership transferred. The previous owner remains in the history.' : undefined,
     )
@@ -170,7 +172,29 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
     }
   }
 
-  function rows(title: string, list: RowView[], showActions: boolean) {
+  async function restore(row: RowView) {
+    if (!restoreConfirmed) {
+      setError('Confirm that this restores franchise access for the selected location.')
+      return
+    }
+    const restored = await send(
+      'restore-' + row.id,
+      '/api/dashboard/organization/assignments',
+      'POST',
+      {
+        userId: row.userId,
+        businessId: row.businessId,
+        role: 'FRANCHISE_OWNER',
+        effectiveFrom: new Date().toISOString(),
+        effectiveTo: null,
+        confirmed: true,
+      },
+      'Franchise access restored. Earlier ownership history remains available.',
+    )
+    if (restored) setRestoreConfirmed(false)
+  }
+
+  function rows(title: string, list: RowView[], showActions: boolean, showRestore = false) {
     if (list.length === 0) return null
     return (
       <section aria-labelledby={'assign-' + title.toLowerCase()} className="space-y-2">
@@ -186,6 +210,31 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
               <p className="mt-1 text-xs text-muted-foreground">
                 {row.businessName} · {day(row.effectiveFrom)} to {day(row.effectiveTo)} · {row.stateWords}
               </p>
+              {showRestore && row.role === 'FRANCHISE_OWNER' && row.canRestore && canManageFranchise && franchiseOwnerIds.includes(row.userId) && (
+                <div className="mt-3 rounded-lg border border-border p-3">
+                  {confirming === 'restore-' + row.id ? (
+                    <div className="space-y-3">
+                      <p className="text-sm text-foreground">Restore this active franchise owner&apos;s access to {row.businessName}? The previous assignment remains in the history.</p>
+                      <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+                        <input type="checkbox" checked={restoreConfirmed} onChange={(event) => setRestoreConfirmed(event.target.checked)} />
+                        I confirm this restores access to this location.
+                      </label>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <Button className="min-h-11 w-full sm:w-auto" onClick={() => void restore(row)} disabled={busy !== null || !restoreConfirmed}>
+                          Confirm restore
+                        </Button>
+                        <Button variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => { setConfirming(null); setRestoreConfirmed(false) }} disabled={busy !== null}>
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => { setConfirming('restore-' + row.id); setRestoreConfirmed(false) }}>
+                      Restore franchise access
+                    </Button>
+                  )}
+                </div>
+              )}
               {showActions && ((row.role === 'FRANCHISE_OWNER' && canManageFranchise) || (row.role !== 'FRANCHISE_OWNER' && canAssign)) && (
                 <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                   {confirming === 'end-' + row.id ? (
@@ -231,7 +280,7 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
                         </div>
                         <div>
                           <Label htmlFor={'date-' + row.id}>Effective date</Label>
-                          <Input id={'date-' + row.id} type="date" value={transferDate} onChange={(event) => setTransferDate(event.target.value)} className="mt-1 min-h-11 text-base" />
+                          <Input id={'date-' + row.id} type="date" min={new Date().toISOString().slice(0, 10)} value={transferDate} onChange={(event) => setTransferDate(event.target.value)} className="mt-1 min-h-11 text-base" />
                         </div>
                       </div>
                       {row.role === 'FRANCHISE_OWNER' ? (
@@ -347,7 +396,7 @@ export function AssignmentsManager({ current, upcoming, ended, locations, people
 
       {rows('In force now', current, true)}
       {rows('Starts later', upcoming, true)}
-      {rows('Ended', ended, false)}
+      {rows('Ended', ended, false, true)}
 
       {current.length === 0 && upcoming.length === 0 && ended.length === 0 && (
         <p className="rounded-xl border border-border bg-[var(--dash-surface)] p-4 text-sm text-muted-foreground">

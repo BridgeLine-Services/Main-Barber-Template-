@@ -256,16 +256,18 @@ applied and verified on isolated staging. The database remains unchanged by this
 
 ### 8.2 The organization layer
 
-The organization layer has both shop-keyed and organization-keyed rows. The staged policy
-uses `businessId` for shop access, `organizationId` (or the organization root's `id`) for
-organization access, and attaches both policies to `OrganizationLocation`,
-`StaffLocationAssignment`, and `CustomerLocationLink`, which carry both keys.
-`OrganizationInvitation` and `OrganizationServicePriceRequest` are included in the
-organization-keyed set.
+The organization layer has organization-only rows and dual-key rows. The staged policy uses
+`organizationId` (or the organization root's `id`) for organization-only access. A single
+combined policy covers `OrganizationLocation`, `StaffLocationAssignment`, `CustomerLocationLink`,
+`OrganizationServicePriceRequest`, and `StaffSmsConsent`: rows with both keys require matching
+`app.current_business_id` and `app.current_organization_id`. Separate permissive business and
+organization policies would be ORed by PostgreSQL and would weaken this boundary, so the plan
+drops the legacy business-only policy before installing the combined one.
 
-The organization policy uses `app.current_organization_id`, but no application helper currently
-sets that value. Therefore these policies are not ready for application enforcement; a future
-change must add and test an authorized transaction-local organization context before staging
+`withTenantScope()`, `withOrganization()`, and `withTenantAndOrganization()` now set validated
+transaction-local values and propagate an existing transaction client. Their behavior is covered
+by `tests/rls-staging.test.ts`. This does not mean all organization queries have adopted the helper:
+complete call-site adoption and a full application run as `barber_app` remain gates before staging
 RLS can be enabled.
 
 `Schedule`, `OrderItem`, and `TwoFactorRecoveryCode` have no direct businessId column and are

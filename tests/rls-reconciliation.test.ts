@@ -23,8 +23,9 @@ function ok(name: string, condition: boolean, detail = '') {
 
 const ROOT = join(__dirname, '..')
 const GIFT_CARD_TABLES = ['GiftCardSettings', 'GiftCard', 'GiftCardTransaction']
-const BUSINESS_SCOPED_ORG_TABLES = ['OrganizationLocation', 'StaffLocationAssignment', 'OrganizationServicePriceException', 'CustomerLocationLink', 'ReferralProgram', 'ReferralCode', 'ReferralAttribution']
-const ORG_SCOPED_TABLES = ['Organization', 'OrganizationMember', 'OrganizationInvitation', 'OrganizationBrandSettings', 'OrganizationReportingConfiguration', 'OrganizationServiceTemplate', 'OrganizationLocation', 'StaffLocationAssignment', 'CustomerLocationLink', 'OrganizationServicePriceRequest', 'OrganizationAnnouncement', 'OrganizationAnnouncementRead', 'OrganizationConfigAudit']
+const BUSINESS_SCOPED_ORG_TABLES = ['OrganizationServicePriceException', 'ReferralProgram', 'ReferralCode', 'ReferralAttribution']
+const DUAL_SCOPED_TABLES = ['OrganizationLocation', 'StaffLocationAssignment', 'CustomerLocationLink', 'OrganizationServicePriceRequest', 'StaffSmsConsent']
+const ORG_SCOPED_TABLES = ['Organization', 'OrganizationMember', 'OrganizationInvitation', 'OrganizationBrandSettings', 'OrganizationReportingConfiguration', 'OrganizationServiceTemplate', ...DUAL_SCOPED_TABLES, 'OrganizationAnnouncement', 'OrganizationAnnouncementRead', 'OrganizationConfigAudit']
 
 async function main() {
   const migrationsDir = join(ROOT, 'prisma', 'migrations')
@@ -66,6 +67,7 @@ async function main() {
   }
   const directPolicies = policyArray('t_direct')
   const organizationPolicies = policyArray('t_org')
+  const dualPolicies = policyArray('t_dual')
   const indirectContents = staged.match(/FROM \(VALUES([\s\S]*?)\) AS indirect\(/)?.[1] ?? ''
   const indirectPolicies = new Set(Array.from(indirectContents.matchAll(/\('([^']+)'\s*,/g), (match) => match[1]))
   const tenantRootContents = staged.match(/FOREACH tbl IN ARRAY ARRAY\[([\s\S]*?)\] LOOP/)?.[1] ?? ''
@@ -80,10 +82,15 @@ async function main() {
       ok(`indirect model ${model.model} has a parent policy`, indirectPolicies.has(model.model))
     } else {
       ok(`organization model ${model.model} has an organization policy`, organizationPolicies.has(model.model))
-      if (model.classification === 'organization' && model.model !== 'OrganizationServicePriceRequest') {
+      if (model.classification === 'organization') {
         const schemaModel = schemaModels.find((entry) => entry.name === model.model)
         if (schemaModel?.fields.some((field) => field.name === 'businessId')) {
-          ok(`dual-scoped model ${model.model} retains its shop policy`, directPolicies.has(model.model))
+          if (DUAL_SCOPED_TABLES.includes(model.model)) {
+            ok(`dual-scoped model ${model.model} has one combined policy`, dualPolicies.has(model.model))
+            ok(`dual-scoped model ${model.model} is not weakened by a separate business policy`, !directPolicies.has(model.model))
+          } else {
+            ok(`organization model ${model.model} with a business key remains classified in the direct policy group`, directPolicies.has(model.model))
+          }
         }
       }
     }
@@ -95,6 +102,10 @@ async function main() {
   ok('the status command checks FORCE ROW LEVEL SECURITY', /relforcerowsecurity/.test(readFileSync(join(ROOT, 'scripts', 'rls-status.ts'), 'utf8')))
   ok('the staged plan sets a tenant for each transaction', /set_config\('app\.current_business_id'/.test(staged))
   ok('the staged plan documents the organization tenant key', /app\.current_organization_id/.test(staged))
+  const dualPolicySection = staged.slice(staged.indexOf('IF tbl = ANY(t_dual)'), staged.indexOf('ELSE', staged.indexOf('IF tbl = ANY(t_dual)')))
+  ok('dual-scope reads require both business and organization contexts', /USING[\s\S]*app\.current_business_id[\s\S]*app\.current_organization_id/.test(dualPolicySection))
+  ok('dual-scope writes require both business and organization contexts', /WITH CHECK[\s\S]*app\.current_business_id[\s\S]*app\.current_organization_id/.test(dualPolicySection))
+  ok('legacy business-only policies are removed before the combined policy is created', /DROP POLICY IF EXISTS tenant_isolation ON %I/.test(dualPolicySection))
   ok('the staged plan still forces RLS once applied', /FORCE ROW LEVEL SECURITY/.test(staged))
 
   const reconcile = readFileSync(join(ROOT, 'scripts', 'rls-reconcile.ts'), 'utf8')
@@ -123,20 +134,31 @@ async function main() {
   const { PrismaClient } = await import('@prisma/client')
   const prisma = new PrismaClient({ datasources: { db: { url: liveDatabaseUrl } } })
   try {
-    const rows = await prisma.$queryRawUnsafe<Array<{ relname: string; rls: boolean; forced: boolean; policies: number }>>(`
+    const tablesToVerify = [...GIFT_CARD_TABLES, ...DUAL_SCOPED_TABLES]
+    const rows = await prisma.$queryRawUnsafe<Array<{ relname: string; rls: boolean; forced: boolean; policies: number; combinedDualPolicy: boolean; businessPolicy: boolean }>>(`
       SELECT c.relname,
              c.relrowsecurity AS rls,
              c.relforcerowsecurity AS forced,
-             COUNT(p.polname) FILTER (WHERE p.polname IN ('tenant_isolation', 'organization_isolation'))::int AS policies
+             COUNT(p.polname) FILTER (WHERE p.polname IN ('tenant_isolation', 'organization_isolation'))::int AS policies,
+             COALESCE(BOOL_OR(p.polname = 'organization_isolation'
+               AND p.qual ILIKE '%current_business_id%'
+               AND p.qual ILIKE '%current_organization_id%'
+               AND p.with_check ILIKE '%current_business_id%'
+               AND p.with_check ILIKE '%current_organization_id%'), false) AS "combinedDualPolicy",
+             COALESCE(BOOL_OR(p.polname = 'tenant_isolation'), false) AS "businessPolicy"
         FROM pg_class c
         LEFT JOIN pg_policy p ON p.polrelid = c.oid
        WHERE c.relnamespace = 'public'::regnamespace
-         AND c.relname = ANY(ARRAY[${GIFT_CARD_TABLES.map((table) => `'${table}'`).join(',')}]::text[])
+         AND c.relname = ANY(ARRAY[${tablesToVerify.map((table) => `'${table}'`).join(',')}]::text[])
        GROUP BY c.relname, c.relrowsecurity, c.relforcerowsecurity`)
     const byName = new Map(rows.map((row) => [row.relname, row]))
     for (const table of GIFT_CARD_TABLES) {
       const row = byName.get(table)
       ok(`the verified database enforces RLS with a policy on ${table}`, !!row?.rls && !!row.forced && row.policies > 0)
+    }
+    for (const table of DUAL_SCOPED_TABLES) {
+      const row = byName.get(table)
+      ok(`the verified database forces both tenant boundaries on ${table}`, !!row?.rls && !!row.forced && row.combinedDualPolicy && !row.businessPolicy)
     }
   } finally {
     await prisma.$disconnect()

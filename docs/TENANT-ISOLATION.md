@@ -58,12 +58,12 @@ uses a non-owner role or that every protected query sets the correct tenant cont
 Do not enable RLS or change a production connection as part of routine application
 work.
 
-`prisma/rls/production-rls.sql` is a staged template, not a migration. It sets
-`app.current_business_id` and `app.current_organization_id` policies transactionally;
-`src/lib/tenant-context.ts` currently sets only the business context and is adopted by
-selected service and route paths. Organization APIs do not yet set an organization
-context, and many tenant-sensitive queries remain outside `withTenant()`. The app has
-not been proven end-to-end as `barber_app` with RLS enabled.
+`prisma/rls/production-rls.sql` is a staged template, not a migration. It uses
+`app.current_business_id` and `app.current_organization_id`; dual-key rows require both
+matching values in one combined policy. `src/lib/tenant-context.ts` supports business-only,
+organization-only, and dual-boundary transactions with existing-client propagation, but
+organization APIs do not yet set an organization context and many tenant-sensitive queries
+remain outside the helper. The app has not been proven end-to-end as `barber_app` with RLS enabled.
 
 The schema planner classifies every Prisma model. Static reconciliation tests compare
 tenant-root, direct, indirect, and organization-scoped models with the staged policy

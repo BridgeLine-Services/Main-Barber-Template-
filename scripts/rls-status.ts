@@ -35,6 +35,7 @@ const TENANT_TABLES = [
   'GiftCardSettings','GiftCard','GiftCardTransaction',
   // organization-scoped rows, plus dual-scoped location/link models
   'Organization','OrganizationMember','OrganizationInvitation',
+  'OrganizationEmployeeGroup','OrganizationEmployeeGroupMember',
   'OrganizationBrandSettings','OrganizationReportingConfiguration',
   'OrganizationServiceTemplate','OrganizationAnnouncement',
   'OrganizationAnnouncementRead','OrganizationConfigAudit',

@@ -251,6 +251,7 @@ export interface AssignmentRow {
   effectiveTo: string | null
   state: AssignmentState
   stateWords: string
+  canRestore?: boolean
   createdById: string | null
   createdAt: string | null
 }
@@ -291,9 +292,10 @@ export function assignmentRows(
         effectiveFrom: row.effectiveFrom,
         effectiveTo: row.effectiveTo,
         state,
-        stateWords:
-          state === 'current' ? 'In force now' : state === 'upcoming' ? 'Starts later' : 'Ended',
-        createdById: row.createdById,
+  stateWords:
+  state === 'current' ? 'In force now' : state === 'upcoming' ? 'Starts later' : 'Ended',
+  canRestore: row.canRestore ?? false,
+  createdById: row.createdById,
         createdAt: null,
       }
     })
