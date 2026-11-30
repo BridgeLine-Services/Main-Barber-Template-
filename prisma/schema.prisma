@@ -2428,6 +2428,7 @@ model MaintenanceAction {
   approvedById   String?
   approvalState  String    @default("proposed")
   requiresSecondApproval Boolean @default(false)
+  reviewDetails  Json?
   approvals      MaintenanceActionApproval[]
   executionState String    @default("not-started")
   /// Sanitised outcome sentence. Never a secret.
@@ -2536,6 +2537,7 @@ model Organization {
   configAudit   OrganizationConfigAudit[]
   servicePriceRequests OrganizationServicePriceRequest[]
   announcementReads OrganizationAnnouncementRead[]
+  employeeGroups OrganizationEmployeeGroup[]
 
   @@index([slug])
   staffSmsConsents    StaffSmsConsent[]
@@ -2726,6 +2728,34 @@ model OrganizationServicePriceException {
   @@index([businessId])
 }
 
+model OrganizationEmployeeGroup {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?      @db.Text
+  active         Boolean      @default(true)
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  members        OrganizationEmployeeGroupMember[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, active])
+}
+
+model OrganizationEmployeeGroupMember {
+  id             String                  @id @default(cuid())
+  organizationId String
+  groupId        String
+  group          OrganizationEmployeeGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId         String
+  createdAt      DateTime                @default(now())
+
+  @@unique([groupId, userId])
+  @@index([organizationId, userId])
+}
+
 model OrganizationAnnouncement {
   id             String       @id @default(cuid())
   organizationId String
@@ -2739,6 +2769,10 @@ model OrganizationAnnouncement {
   /// The open locations this announcement was delivered to, fixed at send time.
   /// Closed locations are never included, and a later region change cannot re-address it.
   resolvedBusinessIds String[] @default([])
+  /// Session-validated recipients fixed at publication time, especially for group audiences.
+  recipientUserIds String[] @default([])
+  /// Makes a confirmed publish retry safe without duplicating the announcement.
+  idempotencyKey String? @unique
   authorId       String
   publishedAt    DateTime?
   createdAt      DateTime     @default(now())

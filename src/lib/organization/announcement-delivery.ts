@@ -5,12 +5,15 @@
  * No function accepts an organization id, a recipient list or a business id from a
  * request, so the browser cannot choose an audience or a reader.
  *
- * Nothing is sent by email or text. This module writes one announcement row plus one
- * read receipt per person, and that is the whole delivery surface.
+ * In-app visibility and the immutable recipient snapshot are recorded here. Eligible
+ * email is queued through the existing notification worker; SMS stays disabled by default.
  */
 
+import { createHash } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import type { AnnouncementDraft, LocationRef } from './announcements'
+import { resolveActiveEmployeeGroup } from './employee-groups'
+import { resolveAnnouncementRecipients, queueAnnouncementDelivery } from './announcement-channels'
 import {
   announcementReaches,
   buildInbox,
@@ -42,7 +45,15 @@ export function unreadAnnouncementCountWhere(
   return {
     organizationId,
     publishedAt: { not: null },
-    resolvedBusinessIds: { hasSome: visibleBusinessIds },
+    OR: [
+      {
+        AND: [
+          { audienceType: { not: 'group' } },
+          { resolvedBusinessIds: { hasSome: visibleBusinessIds } },
+        ],
+      },
+      { audienceType: 'group', recipientUserIds: { has: userId } },
+    ],
     reads: { none: { organizationId, userId } },
   }
 }
@@ -80,6 +91,7 @@ interface InboxRow {
   audienceType: string
   audienceValues: string[]
   resolvedBusinessIds: string[]
+  recipientUserIds: string[]
   authorId: string
   publishedAt: Date | null
   createdAt: Date
@@ -118,6 +130,7 @@ export async function loadAnnouncementInbox(context: OrgContext, userId: string)
         audienceType: true,
         audienceValues: true,
         resolvedBusinessIds: true,
+        recipientUserIds: true,
         authorId: true,
         publishedAt: true,
         createdAt: true,
@@ -178,6 +191,7 @@ export async function loadAnnouncementInbox(context: OrgContext, userId: string)
     audienceType: row.audienceType,
     audienceValues: row.audienceValues,
     resolvedBusinessIds: row.resolvedBusinessIds,
+    recipientUserIds: row.recipientUserIds,
     authorId: row.authorId,
     authorName: nameById.get(row.authorId) ?? null,
     publishedAt: row.publishedAt,
@@ -193,6 +207,89 @@ export async function loadAnnouncementInbox(context: OrgContext, userId: string)
   }
 }
 
+export interface AnnouncementPreview {
+  ok: boolean
+  reason: string | null
+  error: string | null
+  fingerprint: string | null
+  businessIds: string[]
+  audienceLabel: string
+  explanation: string
+  counts: { inApp: number; email: number; sms: number }
+  exclusions: Array<{ reason: string; count: number; explanation: string }>
+  recipientUserIds: string[]
+  emailRecipients: Awaited<ReturnType<typeof resolveAnnouncementRecipients>>['email']
+  smsRecipients: Awaited<ReturnType<typeof resolveAnnouncementRecipients>>['sms']
+  audienceValues: string[]
+}
+
+export async function previewAnnouncement(context: OrgContext, draft: Partial<AnnouncementDraft>): Promise<AnnouncementPreview> {
+  const fail = (reason: string, error: string, audienceLabel = ''): AnnouncementPreview => ({
+    ok: false, reason, error, fingerprint: null, businessIds: [], audienceLabel, explanation: '',
+    counts: { inApp: 0, email: 0, sms: 0 }, exclusions: [], recipientUserIds: [], emailRecipients: [], smsRecipients: [], audienceValues: [],
+  })
+  let locations: LocationRef[]
+  try {
+    locations = await loadOrganizationLocationRefs(context.organizationId)
+  } catch {
+    return fail('read-failed', 'Locations could not be checked just now. Nothing was sent.')
+  }
+  const isGroup = draft.audience?.type === 'group'
+  const groupId = isGroup ? draft.audience?.values?.[0] : undefined
+  let group: Awaited<ReturnType<typeof resolveActiveEmployeeGroup>> = null
+  try {
+    group = groupId ? await resolveActiveEmployeeGroup(context, groupId) : null
+  } catch {
+    return fail('read-failed', 'The employee group could not be checked. Nothing was sent.')
+  }
+  const plan = planDelivery({
+    draft,
+    senderRole: context.role,
+    senderBusinessIds: context.locationBusinessIds,
+    locations,
+    group: group ? { ...group } : null,
+  })
+  if (!plan.ok) {
+    const forbidden = plan.errors.some((error) => /role cannot send/i.test(error))
+    return fail(forbidden ? 'not-permitted' : 'invalid', plan.errors.join(' '), plan.audienceLabel)
+  }
+  try {
+    const recipients = await resolveAnnouncementRecipients({
+      organizationId: context.organizationId,
+      businessIds: plan.businessIds,
+      smsEnabled: false,
+      ...(group ? { userIds: group.userIds } : {}),
+    })
+    const audienceValues = group ? [group.id, group.name] : plan.audience?.values ?? []
+    const fingerprint = createHash('sha256').update(JSON.stringify({
+      title: (draft.title ?? '').trim(), body: (draft.body ?? '').trim(), audienceValues,
+      businessIds: plan.businessIds,
+      inApp: recipients.inAppUserIds,
+      email: recipients.email.map((row) => [row.userId, row.email, row.businessId]),
+      sms: recipients.sms.map((row) => [row.userId, row.phone, row.businessId]),
+      exclusions: recipients.excluded.map(({ userId, reason }) => [userId, reason]),
+      smsEnabled: recipients.smsEnabled,
+    })).digest('hex')
+    const reasons = new Map<string, { count: number; explanation: string }>()
+    for (const item of recipients.excluded) {
+      const existing = reasons.get(item.reason)
+      reasons.set(item.reason, { count: (existing?.count ?? 0) + 1, explanation: item.explanation })
+    }
+    return {
+      ok: true, reason: null, error: null, fingerprint, businessIds: plan.businessIds,
+      audienceLabel: plan.audienceLabel, explanation: plan.explanation,
+      counts: { inApp: recipients.inAppUserIds.length, email: recipients.email.length, sms: recipients.sms.length },
+      exclusions: [...reasons].map(([reason, value]) => ({ reason, ...value })),
+      recipientUserIds: recipients.inAppUserIds,
+      emailRecipients: recipients.email,
+      smsRecipients: recipients.sms,
+      audienceValues,
+    }
+  } catch {
+    return fail('read-failed', 'The recipient list could not be checked. Nothing was sent.', plan.audienceLabel)
+  }
+}
+
 export interface PublishResult {
   ok: boolean
   reason: string | null
@@ -201,113 +298,111 @@ export interface PublishResult {
   businessIds: string[]
   audienceLabel: string
   explanation: string
+  queued?: number
+  preview?: AnnouncementPreview
 }
 
-/** Create and publish an announcement for the sender's own scope. */
+/** Re-resolve the audience at confirmation and publish only the reviewed snapshot. */
 export async function publishAnnouncement(
   context: OrgContext,
   userId: string,
   draft: Partial<AnnouncementDraft>,
+  expectedFingerprint: string,
+  idempotencyKey: string,
 ): Promise<PublishResult> {
-  const refused = (reason: string, error: string): PublishResult => ({
-    ok: false,
-    reason,
-    error,
-    id: null,
-    businessIds: [],
-    audienceLabel: '',
-    explanation: '',
+  const prior = await prisma.organizationAnnouncement.findFirst({
+    where: { organizationId: context.organizationId, authorId: userId, idempotencyKey },
+    select: { id: true, resolvedBusinessIds: true, audienceValues: true, audienceType: true },
   })
+  if (prior) return { ok: true, reason: null, error: null, id: prior.id, businessIds: prior.resolvedBusinessIds, audienceLabel: prior.audienceType === 'group' ? `Employee group: ${prior.audienceValues[1] ?? 'selected group'}` : '', explanation: 'This announcement was already published.', queued: 0 }
 
-  let locations: LocationRef[]
-  try {
-    locations = await loadOrganizationLocationRefs(context.organizationId)
-  } catch {
-    return refused('read-failed', 'The locations could not be read just now. Nothing was sent.')
+  const preview = await previewAnnouncement(context, draft)
+  if (!preview.ok) return { ok: false, reason: preview.reason, error: preview.error, id: null, businessIds: [], audienceLabel: preview.audienceLabel, explanation: preview.explanation }
+  if (preview.fingerprint !== expectedFingerprint) {
+    return { ok: false, reason: 'preview-changed', error: 'The audience changed since you reviewed it. Review the updated recipient summary before sending.', id: null, businessIds: preview.businessIds, audienceLabel: preview.audienceLabel, explanation: preview.explanation, preview }
   }
 
-  const plan = planDelivery({
-    draft,
-    senderRole: context.role,
-    senderBusinessIds: context.locationBusinessIds,
-    locations,
-  })
-  if (!plan.ok) {
-    const notPermitted = plan.errors.some((error) => /role cannot send/i.test(error))
-    return {
-      ok: false,
-      reason: notPermitted ? 'not-permitted' : 'invalid',
-      error: plan.errors.join(' '),
-      id: null,
-      businessIds: [],
-      audienceLabel: plan.audienceLabel,
-      explanation: plan.explanation,
-    }
-  }
-
-  const audience = plan.audience as { type: string; values: string[] }
+  const audienceType = draft.audience?.type ?? 'all'
+  const title = (draft.title ?? '').trim()
+  const body = (draft.body ?? '').trim()
   let created
   try {
-    created = await prisma.organizationAnnouncement.create({
-      data: {
-        organizationId: context.organizationId,
-        title: (draft.title ?? '').trim(),
-        body: (draft.body ?? '').trim(),
-        audienceType: audience.type,
-        audienceValues: audience.values,
-        // Fixed at send time: a later region or lifecycle change cannot re-address it.
-        resolvedBusinessIds: plan.businessIds,
-        authorId: userId,
-        publishedAt: new Date(),
-      },
-      select: { id: true, publishedAt: true },
+    created = await prisma.$transaction(async (tx) => {
+      const announcement = await tx.organizationAnnouncement.create({
+        data: {
+          organizationId: context.organizationId,
+          title,
+          body,
+          audienceType,
+          audienceValues: preview.audienceValues,
+          resolvedBusinessIds: preview.businessIds,
+          recipientUserIds: preview.recipientUserIds,
+          idempotencyKey,
+          authorId: userId,
+          publishedAt: new Date(),
+        },
+        select: { id: true },
+      })
+      await tx.organizationConfigAudit.create({
+        data: buildConfigAuditEntry({
+          organizationId: context.organizationId,
+          actorId: userId,
+          action: 'announcement.publish',
+          entity: 'OrganizationAnnouncement',
+          entityId: announcement.id,
+          summary: `Published “${title}” to ${preview.counts.inApp} eligible people (${preview.audienceLabel}).`,
+          newValue: { title, audienceType, audienceValues: preview.audienceValues, resolvedBusinessIds: preview.businessIds, recipientCount: preview.recipientUserIds.length },
+          at: new Date().toISOString(),
+        }),
+      })
+      return { id: announcement.id }
     })
   } catch {
-    return refused('write-failed', 'The announcement could not be saved just now. Nothing was sent.')
+    const duplicate = await prisma.organizationAnnouncement.findFirst({
+      where: { organizationId: context.organizationId, authorId: userId, idempotencyKey },
+      select: { id: true, resolvedBusinessIds: true },
+    }).catch(() => null)
+    if (duplicate) return { ok: true, reason: null, error: null, id: duplicate.id, businessIds: duplicate.resolvedBusinessIds, audienceLabel: preview.audienceLabel, explanation: 'This announcement was already published.' }
+    return { ok: false, reason: 'write-failed', error: 'The announcement could not be saved. Nothing was sent.', id: null, businessIds: [], audienceLabel: preview.audienceLabel, explanation: preview.explanation }
   }
 
-  // Reuse the existing configuration audit rather than inventing a second history.
-  try {
-    await prisma.organizationConfigAudit.create({
-      data: buildConfigAuditEntry({
+  let queued = 0
+  let deliveryWarning: string | null = null
+  const deliveryBusinessId = preview.businessIds[0]
+  if (!deliveryBusinessId) {
+    deliveryWarning = 'The announcement is available in-app, but no open location remained for outbound delivery.'
+  } else {
+    try {
+      const queue = await queueAnnouncementDelivery({
+        announcementId: created.id,
         organizationId: context.organizationId,
-        actorId: userId,
-        action: 'announcement.publish',
-        entity: 'OrganizationAnnouncement',
-        entityId: created.id,
-        summary: `Sent “${(draft.title ?? '').trim()}” to ${plan.businessIds.length} open location${
-          plan.businessIds.length === 1 ? '' : 's'
-        } (${plan.audienceLabel}).`,
-        newValue: {
-          title: (draft.title ?? '').trim(),
-          audienceType: audience.type,
-          audienceValues: audience.values,
-          resolvedBusinessIds: plan.businessIds,
+        businessId: deliveryBusinessId,
+        title,
+        body,
+        recipients: {
+          inAppUserIds: preview.recipientUserIds,
+          email: preview.emailRecipients,
+          sms: preview.smsRecipients,
+          excluded: [],
+          smsEnabled: false,
         },
-        at: new Date().toISOString(),
-      }),
-    })
-  } catch {
-    // The announcement is already sent; a failed audit write is reported, not hidden.
-    return {
-      ok: true,
-      reason: 'audit-failed',
-      error: 'The announcement was sent, but its audit entry could not be written.',
-      id: created.id,
-      businessIds: plan.businessIds,
-      audienceLabel: plan.audienceLabel,
-      explanation: plan.explanation,
+      })
+      queued = queue.queued
+      deliveryWarning = queue.error
+    } catch {
+      deliveryWarning = 'The announcement is available in-app, but outbound notifications could not be queued. Review delivery status before retrying.'
     }
   }
 
   return {
     ok: true,
     reason: null,
-    error: null,
+    error: deliveryWarning,
     id: created.id,
-    businessIds: plan.businessIds,
-    audienceLabel: plan.audienceLabel,
-    explanation: plan.explanation,
+    businessIds: preview.businessIds,
+    audienceLabel: preview.audienceLabel,
+    explanation: preview.explanation,
+    queued,
   }
 }
 
@@ -346,6 +441,7 @@ export async function markAnnouncementRead(
         audienceType: true,
         audienceValues: true,
         resolvedBusinessIds: true,
+        recipientUserIds: true,
         authorId: true,
         publishedAt: true,
         createdAt: true,

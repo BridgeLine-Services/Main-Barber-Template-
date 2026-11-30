@@ -70,8 +70,22 @@ jobs:
       - name: Booking and business-role regression suites
         run: npm run test:booking && npm run test:permissions
 
+      - name: Multi-barber operations regression suites
+        if: matrix.configuration == 'multi-barber'
+        run: npm run test:commissions && npm run test:time-clock && npm run test:payroll
+
+      - name: Organization lifecycle, reporting, and announcement suites
+        if: matrix.configuration == 'multi-location'
+        run: npm run test:organization-invitations && npm run test:organization-assignments && npm run test:organization-reporting && npm run test:announcements && npm run test:organization-dashboard && npm run test:organization-dashboard-data
+
+      - name: Reliability reports and approval workflow
+        run: npm run test:reliability-snapshots && npm run test:reliability-proposals && npx tsx tests/maintenance-history.test.ts
+
       - name: Organization and tenant regression suites
-        run: npm run test:tenant && npm run test:organization
+        run: npm run test:tenant && npm run test:organization && npm run rls:plan && npm run test:rls-reconcile
+
+      - name: Transaction-local tenant and organization context
+        run: npx tsx tests/rls-staging.test.ts
 
       - name: Cross-tenant HTTP isolation matrix
         run: |
@@ -113,5 +127,11 @@ jobs:
       - name: Client independence
         run: npm run client:independence
 
-      - name: Production build
-        run: npm run build
+      - name: Preview the client-copy removal plan
+        run: npm run client:copy:dry-run
+
+      - name: Prepare and build this independent client copy
+        run: |
+          git switch -c "client-copy-${{ matrix.configuration }}"
+          bash scripts/prepare-client-copy.sh --apply --strip-tests
+          npm run build

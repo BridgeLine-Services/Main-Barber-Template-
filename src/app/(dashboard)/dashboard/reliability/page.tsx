@@ -13,6 +13,7 @@ import { buildUpdatePlan } from '@/lib/platform-reliability/update-plan'
 import { LiveDependencyUpdates, RuntimeCompatibilitySection, SecurityAdvisorySection } from './live-sections'
 import { TEMPLATE_VERSION, describeTemplateVersion, nodeIsSufficient } from '@/lib/template-version'
 import { historyAvailability, summariseHistory, describeRecord } from '@/lib/platform-reliability/maintenance-history'
+import type { MaintenanceReviewDetails } from '@/lib/platform-reliability/maintenance-history'
 import { listMaintenanceHistory } from '@/lib/platform-reliability/maintenance-history-store'
 import { listMaintenanceReportSnapshots } from '@/lib/platform-reliability/report-snapshot-store'
 import { ReportHistory } from './report-history'
@@ -32,9 +33,9 @@ import { approvalsAnswer, backupAnswer, overallAnswer, recoveryAnswer, toneBadge
  * The Reliability Center: six plain answers for an owner.
  *
  * Everything here comes from the existing health, status, backup and dependency
- * systems. Nothing on this page changes anything, and it says so. A section only
- * reads "healthy" when a check actually ran and passed; anything else says what we
- * could not read rather than assuming the best.
+ * systems. Owners may record a review request or decision, but nothing on this page
+ * changes shop operations, customer records, production settings, or deployments. A
+ * section only reads "healthy" when a check actually ran and passed.
  */
 
 const TONE: Record<SectionState, { label: string; className: string }> = {
@@ -167,6 +168,7 @@ export default async function ReliabilityPage() {
       proposedValue: true,
       requestedById: true,
       requiresSecondApproval: true,
+      reviewDetails: true,
       createdAt: true,
     },
   }).catch(() => null)
@@ -199,7 +201,7 @@ export default async function ReliabilityPage() {
           {overall.headline}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          This page only looks. Nothing here changes your website, your bookings or your records.
+          Review requests and decisions are recorded here. Nothing here changes your website, bookings, customer records, production settings, or deployments.
         </p>
       </div>
 
@@ -215,7 +217,11 @@ export default async function ReliabilityPage() {
         <AnswerCard id="decisions" title="Waiting for your decision" answer={approvalsView} />
       </div>
 
-      <MaintenanceApprovals actions={pendingApprovalActions?.map((action) => ({ ...action, createdAt: action.createdAt.toISOString() })) ?? null} />
+      <MaintenanceApprovals actions={pendingApprovalActions?.map((action) => ({
+        ...action,
+        reviewDetails: action.reviewDetails as MaintenanceReviewDetails | null,
+        createdAt: action.createdAt.toISOString(),
+      })) ?? null} />
 
       <LiveDependencyUpdates updateCheck={updateCheck} updatePlan={updatePlan} />
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import type { MaintenanceReviewDetails } from '@/lib/platform-reliability/maintenance-history'
 
 type PendingAction = {
   id: string
@@ -11,6 +12,7 @@ type PendingAction = {
   proposedValue: string | null
   requestedById: string | null
   requiresSecondApproval: boolean
+  reviewDetails: MaintenanceReviewDetails | null
   createdAt: string
 }
 
@@ -65,12 +67,31 @@ export function MaintenanceApprovals({ actions }: { actions: PendingAction[] | n
                   <div><dt className="font-medium text-foreground">Proposed change</dt><dd className="mt-1 break-words text-muted-foreground">{action.proposedValue ?? 'Not recorded'}</dd></div>
                   <div className="sm:col-span-2"><dt className="font-medium text-foreground">Approval needed</dt><dd className="mt-1 text-muted-foreground">{action.requiresSecondApproval ? 'Two different owners must approve.' : 'One owner must approve.'} The person who requested it cannot approve it.</dd></div>
                 </dl>
+                {action.reviewDetails ? (
+                  <dl className="mt-4 grid gap-2 rounded-md border border-border p-3 text-sm sm:grid-cols-2">
+                    <div className="sm:col-span-2"><dt className="font-medium text-foreground">What was detected</dt><dd className="mt-1 text-muted-foreground">{action.reviewDetails.detected}</dd></div>
+                    <div className="sm:col-span-2"><dt className="font-medium text-foreground">Why it is recommended</dt><dd className="mt-1 text-muted-foreground">{action.reviewDetails.recommendation}</dd></div>
+                    <div className="sm:col-span-2"><dt className="font-medium text-foreground">Files or settings affected</dt><dd className="mt-1 break-words text-muted-foreground">{action.reviewDetails.filesAffected.join(', ') || 'Not recorded'}</dd></div>
+                    <div><dt className="font-medium text-foreground">Production configuration</dt><dd className="mt-1 text-muted-foreground">{action.reviewDetails.productionConfiguration ? 'Affected' : 'Not affected'}</dd></div>
+                    <div><dt className="font-medium text-foreground">Database structure</dt><dd className="mt-1 text-muted-foreground">{action.reviewDetails.databaseStructure ? 'Affected' : 'Not affected'}</dd></div>
+                    <div><dt className="font-medium text-foreground">Customer data</dt><dd className="mt-1 text-muted-foreground">{action.reviewDetails.customerData ? 'Affected' : 'Not affected'}</dd></div>
+                    <div><dt className="font-medium text-foreground">Verified backup required</dt><dd className="mt-1 text-muted-foreground">{action.reviewDetails.backupRequired ? 'Yes' : 'No'}</dd></div>
+                    <div><dt className="font-medium text-foreground">Independent approvals</dt><dd className="mt-1 text-muted-foreground">{action.reviewDetails.independentApprovals}</dd></div>
+                    <div className="sm:col-span-2"><dt className="font-medium text-foreground">Tests required</dt><dd className="mt-1 break-words text-muted-foreground">{action.reviewDetails.tests.join(', ') || 'None recorded'}</dd></div>
+                    <div><dt className="font-medium text-foreground">Specialist required</dt><dd className="mt-1 text-muted-foreground">{action.reviewDetails.specialistRequired ? 'Yes' : 'No'}</dd></div>
+                    <div><dt className="font-medium text-foreground">Rollback available</dt><dd className="mt-1 text-muted-foreground">{action.reviewDetails.rollbackAvailable ? 'Yes' : 'No'}</dd></div>
+                    <div className="sm:col-span-2"><dt className="font-medium text-foreground">Rollback plan</dt><dd className="mt-1 break-words text-muted-foreground">{action.reviewDetails.rollback}</dd></div>
+                    <div className="sm:col-span-2"><dt className="font-medium text-foreground">Source report</dt><dd className="mt-1 text-muted-foreground">{new Date(action.reviewDetails.reportGeneratedAt).toLocaleString()}</dd></div>
+                  </dl>
+                ) : (
+                  <p role="note" className="mt-3 text-sm text-amber-700">The review details are missing. This action cannot be approved until they are available; rejection is still allowed.</p>
+                )}
                 {decisionResult ? (
                   <p role="status" className="mt-3 text-sm font-medium text-foreground">{decisionResult.message}</p>
                 ) : (
                   <div className="mt-4 flex flex-wrap gap-3">
-                    <button type="button" disabled={busyId !== null} onClick={() => void decide(action, 'approve')} className="min-h-11 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60">
-                      {busyId === action.id ? 'Saving…' : 'Approve'}
+                    <button type="button" disabled={busyId !== null || !action.reviewDetails || action.repairClass === 'manual'} onClick={() => void decide(action, 'approve')} className="min-h-11 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60">
+                      {busyId === action.id ? 'Saving…' : action.repairClass === 'manual' ? 'Specialist required' : !action.reviewDetails ? 'Details required' : 'Approve'}
                     </button>
                     <button type="button" disabled={busyId !== null} onClick={() => void decide(action, 'reject')} className="min-h-11 rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-60">
                       Reject

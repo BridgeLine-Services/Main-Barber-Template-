@@ -18,6 +18,23 @@ import type { RepairClass } from './dependency-monitor'
 export type ApprovalState = 'proposed' | 'approved' | 'rejected'
 export type ExecutionState = 'not-started' | 'running' | 'succeeded' | 'failed' | 'rolled-back'
 
+export interface MaintenanceReviewDetails {
+  reportKey: string
+  reportGeneratedAt: string
+  detected: string
+  recommendation: string
+  filesAffected: string[]
+  productionConfiguration: boolean
+  databaseStructure: boolean
+  customerData: boolean
+  tests: string[]
+  backupRequired: boolean
+  independentApprovals: 1 | 2
+  specialistRequired: boolean
+  rollbackAvailable: boolean
+  rollback: string
+}
+
 export interface MaintenanceRecord {
   /** Stable identifier for the kind of repair, e.g. "node-major-upgrade". */
   actionKey: string
@@ -33,6 +50,7 @@ export interface MaintenanceRecord {
   approvedBy?: string | null
   /** True when an independent second person must also approve. */
   requiresSecondApproval?: boolean
+  reviewDetails?: MaintenanceReviewDetails | null
   /** One sentence the owner can read. Already redacted. */
   result?: string | null
   /** How to undo it, if the platform knows. */
@@ -102,6 +120,26 @@ export function redactNamedValue(name: string, value: unknown): string | null {
   return redactForHistory(value)
 }
 
+export function sanitiseReviewDetails(details: MaintenanceReviewDetails): MaintenanceReviewDetails {
+  const safe = (value: string) => redactForHistory(value) ?? ''
+  return {
+    reportKey: safe(details.reportKey),
+    reportGeneratedAt: safe(details.reportGeneratedAt),
+    detected: safe(details.detected),
+    recommendation: safe(details.recommendation),
+    filesAffected: details.filesAffected.map(safe),
+    productionConfiguration: details.productionConfiguration,
+    databaseStructure: details.databaseStructure,
+    customerData: details.customerData,
+    tests: details.tests.map(safe),
+    backupRequired: details.backupRequired,
+    independentApprovals: details.independentApprovals === 2 ? 2 : 1,
+    specialistRequired: details.specialistRequired,
+    rollbackAvailable: details.rollbackAvailable,
+    rollback: safe(details.rollback),
+  }
+}
+
 /** Builds a record with every free-text field passed through redaction. */
 export function createRecord(input: {
   actionKey: string
@@ -111,6 +149,7 @@ export function createRecord(input: {
   proposedValue?: unknown
   requestedBy?: string | null
   requiresSecondApproval?: boolean
+  reviewDetails?: MaintenanceReviewDetails | null
   result?: string | null
   rollbackRef?: string | null
   at?: string
@@ -126,7 +165,8 @@ export function createRecord(input: {
     proposedValue: redactNamedValue('proposedValue', input.proposedValue),
   requestedBy: input.requestedBy ?? null,
   approvedBy: null,
-  requiresSecondApproval: input.requiresSecondApproval ?? false,
+    requiresSecondApproval: input.requiresSecondApproval ?? false,
+    reviewDetails: input.reviewDetails ? sanitiseReviewDetails(input.reviewDetails) : null,
     result: redactForHistory(input.result),
     rollbackRef: redactForHistory(input.rollbackRef),
     proposedAt: at,

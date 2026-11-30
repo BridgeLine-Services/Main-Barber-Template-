@@ -30,6 +30,9 @@ export async function POST(
       if (parsed.data.decision === 'approve' && action.repairClass === 'manual') {
         return { ok: false as const, status: 409, error: 'This action needs a qualified specialist. Approval cannot authorize it to run.' }
       }
+      if (parsed.data.decision === 'approve' && !action.reviewDetails) {
+        return { ok: false as const, status: 409, error: 'This action is missing its required review details and cannot be approved.' }
+      }
       if (parsed.data.decision === 'approve' && action.requestedById === auth.user.id) {
         return { ok: false as const, status: 403, error: 'The person who requested this change cannot approve it.' }
       }

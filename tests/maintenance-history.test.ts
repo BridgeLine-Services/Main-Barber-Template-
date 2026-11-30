@@ -66,6 +66,12 @@ ok('it drops nothing', !/\bDROP\b/i.test(migrationSql))
 ok('it deletes no data', !/DELETE\s+FROM|TRUNCATE\s+/i.test(migrationSql))
 ok('it only adds indexes and a foreign key', /CREATE INDEX/.test(migrationSql) && /FOREIGN KEY/.test(migrationSql))
 ok('its foreign key cascades on business delete', /ON DELETE CASCADE/.test(migrationSql))
+const reviewDetailsMigration = migrationNames.find((name) => /maintenance_action_review_details/i.test(name))
+const reviewDetailsSql = reviewDetailsMigration
+  ? readFileSync(join(migrationsDir, reviewDetailsMigration, 'migration.sql'), 'utf8')
+  : ''
+ok('review details use a separate additive migration', Boolean(reviewDetailsMigration) && /ADD COLUMN "reviewDetails" JSONB/.test(reviewDetailsSql))
+ok('the review details migration drops and deletes nothing', !/\bDROP\b|DELETE\s+FROM|TRUNCATE\s+/i.test(reviewDetailsSql))
 
 const schema = readFileSync(join(ROOT, 'prisma/schema.prisma'), 'utf8')
 ok('the model is in the schema', /^model MaintenanceAction \{/m.test(schema))
@@ -264,9 +270,27 @@ async function storeChecks() {
     repairClass: 'automatic',
     previousValue: '20.11.0',
     result: 'Ran the checks.',
+    reviewDetails: {
+      reportKey: '2026-11-30T12:30',
+      reportGeneratedAt: '2026-11-30T12:30:00.000Z',
+      detected: 'A dependency update is available.',
+      recommendation: `Review this update using ${STORE_FAKE_KEY}`,
+      filesAffected: ['package.json', 'package-lock.json'],
+      productionConfiguration: false,
+      databaseStructure: false,
+      customerData: false,
+      tests: ['npm run typecheck'],
+      backupRequired: false,
+      independentApprovals: 1,
+      specialistRequired: false,
+      rollbackAvailable: true,
+      rollback: 'Revert the lockfile.',
+    },
   }))
   ok('a record can be written', Boolean(saved.id))
   ok('the record comes back as proposed or approved for a safe repair', saved.approvalState === 'approved')
+  ok('structured review details persist with the record', saved.reviewDetails?.reportKey === '2026-11-30T12:30' && saved.reviewDetails.tests.includes('npm run typecheck'))
+  ok('secrets in structured review details are redacted', saved.reviewDetails?.recommendation === '[removed]')
 
   const secretAttempt = await saveMaintenanceRecord(business.id, {
     ...createRecord({ actionKey: 'probe-secret', component: 'Keys', repairClass: 'approval' }),

@@ -40,6 +40,7 @@ export interface AnnouncementRecord {
   audienceValues: string[]
   /** The open locations this announcement was delivered to, fixed at send time. */
   resolvedBusinessIds: string[]
+  recipientUserIds?: string[]
   authorId: string
   authorName?: string | null
   publishedAt: Date | string | null
@@ -107,7 +108,7 @@ export function audienceLabel(
       if (names.length > 0) return `${names.join(', ')} and ${list.length - names.length} more`
       return `${list.length} location${list.length === 1 ? '' : 's'}`
     case 'group':
-      return 'A saved location set (legacy)'
+      return list.length > 1 ? `Employee group: ${list[1]}` : 'A saved location set (legacy)'
     default:
       return 'Audience not recorded'
   }
@@ -135,6 +136,11 @@ export function announcementReaches(record: AnnouncementRecord, viewer: ViewerSc
   const delivered = Array.isArray(record.resolvedBusinessIds) ? record.resolvedBusinessIds : []
   if (delivered.length === 0) {
     return { visible: false, reason: 'This announcement was not delivered to any open location.' }
+  }
+  if (record.audienceType === 'group') {
+    return record.recipientUserIds?.includes(viewer.userId)
+      ? { visible: true, reason: 'This announcement was addressed to your employee group.' }
+      : { visible: false, reason: 'This announcement was addressed to a different employee group.' }
   }
   if (viewer.businessIds.length === 0) {
     return { visible: false, reason: 'You are not assigned to any open location, so nothing is addressed to you.' }
@@ -220,8 +226,8 @@ export function emptyStateMessage(viewer: ViewerScope, deliveredToOrganization: 
   return 'Nothing is addressed to you right now. Announcements sent to other locations stay out of your inbox.'
 }
 
-/** Named groups remain deferred until a membership model and permissions are designed. */
-const SENDABLE_AUDIENCES: AudienceType[] = ['all', 'region', 'location']
+/** Group audiences are resolved server-side from the organization's persisted membership records. */
+const SENDABLE_AUDIENCES: AudienceType[] = ['all', 'region', 'location', 'group']
 
 export const MAX_TITLE_LENGTH = 200
 export const MAX_BODY_LENGTH = 5000
@@ -233,6 +239,8 @@ export interface SendPlanInput {
   senderBusinessIds: string[]
   /** Every location in the organization, with region and lifecycle status. */
   locations: LocationRef[]
+  /** Server-resolved group locations and members; never supplied by the request. */
+  group?: { id: string; name: string; businessIds: string[]; userIds: string[] } | null
 }
 
 export interface SendPlan {
@@ -269,11 +277,13 @@ export function planDelivery(input: SendPlanInput): SendPlan {
   const validation = validateAnnouncement(input.draft)
   const errors = [...validation.errors]
 
-  // Only the established all, region, and location audiences can be sent. Legacy saved
-  // location sets remain readable but cannot be selected for new announcements.
+  // Legacy saved location sets remain readable; new groups must be resolved by the server.
   const declaredAudience = input.draft.audience as Audience
   if (declaredAudience && !SENDABLE_AUDIENCES.includes(declaredAudience.type)) {
-    errors.push('Choose everyone, a region, or a location.')
+    errors.push('Choose everyone, a region, a location, or an employee group.')
+  }
+  if (declaredAudience?.type === 'group' && (!input.group || declaredAudience.values.length !== 1 || declaredAudience.values[0] !== input.group.id)) {
+    errors.push('Choose an active employee group from your organization.')
   }
 
   // Length limits live on the server too: the form's maxLength is a convenience, not a rule.
@@ -289,17 +299,22 @@ export function planDelivery(input: SendPlanInput): SendPlan {
   const audience = declaredAudience
   const allowed = new Set(input.senderBusinessIds)
   const inScope = input.locations.filter((location) => allowed.has(location.businessId))
-  const resolved = resolveAudience(audience, inScope)
+  const resolved = audience.type === 'group'
+    ? {
+        businessIds: (input.group?.businessIds ?? []).filter((businessId) => allowed.has(businessId)),
+        explanation: `Employee group “${input.group?.name ?? 'selected group'}” (${input.group?.userIds.length ?? 0} eligible members).`,
+        empty: !input.group || input.group.businessIds.length === 0,
+      }
+    : resolveAudience(audience, inScope)
   const limited = limitToSenderScope(resolved.businessIds, input.senderBusinessIds)
 
-  // What the declared audience would have matched across the whole organization, so the
-  // sender is told plainly that a location outside their scope was left out rather than
-  // silently narrowing the audience.
-  const declared = resolveAudience(audience, input.locations)
+  // What the declared audience would have matched across the organization, so the
+  // sender is told plainly that a location outside their scope was left out.
+  const declared = audience.type === 'group' ? resolved : resolveAudience(audience, input.locations)
   const sent = new Set(limited.businessIds)
   const dropped = declared.businessIds.filter((businessId) => !sent.has(businessId)).length
 
-  const label = audienceLabel(audience.type, audience.values)
+  const label = audience.type === 'group' ? `Employee group: ${input.group?.name ?? 'selected group'}` : audienceLabel(audience.type, audience.values)
   const explanationParts = [resolved.explanation]
   if (dropped > 0) {
     explanationParts.push(`${dropped} location${dropped === 1 ? '' : 's'} outside your scope were left out.`)

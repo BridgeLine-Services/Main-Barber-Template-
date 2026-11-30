@@ -8,7 +8,7 @@
 
 import { can, type OrgRole } from './capabilities'
 
-export type AudienceType = 'all' | 'region' | 'location'
+export type AudienceType = 'all' | 'region' | 'location' | 'group'
 
 export interface Audience {
   type: AudienceType

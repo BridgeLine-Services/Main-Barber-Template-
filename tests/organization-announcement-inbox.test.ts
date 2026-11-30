@@ -47,13 +47,14 @@ const LOCATIONS: LocationRef[] = [
 ]
 
 const unreadFilter = unreadAnnouncementCountWhere(ORG, 'viewer-1', LOCATIONS.filter((location) => location.status !== 'closed').map((location) => location.businessId))
+const unreadScopeText = JSON.stringify(unreadFilter.OR)
 ok(
   'unread count includes only open locations visible to the viewer',
-  unreadFilter.resolvedBusinessIds.hasSome.length === 3 && !unreadFilter.resolvedBusinessIds.hasSome.includes('b-closed'),
+  unreadScopeText.includes('b-downtown') && unreadScopeText.includes('b-airport') && unreadScopeText.includes('b-harbor') && !unreadScopeText.includes('b-closed'),
 )
 ok(
-  'unread count is scoped to the organization and current user read receipts',
-  unreadFilter.organizationId === ORG && unreadFilter.reads.none.organizationId === ORG && unreadFilter.reads.none.userId === 'viewer-1',
+  'unread group counts use the recipient snapshot, alongside organization and read-receipt scoping',
+  unreadScopeText.includes('viewer-1') && unreadFilter.organizationId === ORG && unreadFilter.reads.none.organizationId === ORG && unreadFilter.reads.none.userId === 'viewer-1',
 )
 
 const OWNER: ViewerScope = {
@@ -140,8 +141,10 @@ const closedOnly = record({ id: 'a-closed', audienceType: 'location', audienceVa
 ok('an announcement addressed only to a closed shop is invisible', announcementReaches(closedOnly, OWNER).visible === false)
 
 const unreadScope = unreadAnnouncementCountWhere(ORG, OWNER.userId, OWNER.businessIds)
+const ownerUnreadScopeText = JSON.stringify(unreadScope.OR)
 ok('unread count is organization scoped', unreadScope.organizationId === ORG)
-ok('unread count only includes the owner’s open locations', unreadScope.resolvedBusinessIds.hasSome.join(',') === 'b-downtown,b-airport,b-harbor' && !unreadScope.resolvedBusinessIds.hasSome.includes('b-closed'))
+ok('unread count only includes the owner’s open locations', ownerUnreadScopeText.includes('b-downtown') && ownerUnreadScopeText.includes('b-airport') && ownerUnreadScopeText.includes('b-harbor') && !ownerUnreadScopeText.includes('b-closed'))
+ok('unread group counts use the current user’s recipient snapshot', ownerUnreadScopeText.includes(OWNER.userId))
 ok('unread count checks receipts for the current user only', unreadScope.reads.none.userId === OWNER.userId && unreadScope.reads.none.organizationId === ORG)
 
 const sendToClosed = planDelivery({
@@ -260,7 +263,7 @@ const unknownType = planDelivery({
   locations: LOCATIONS,
 })
 ok('an audience type the resolver does not know is refused', unknownType.ok === false)
-ok('the refusal lists only the approved audience choices', /everyone, a region, or a location/i.test(unknownType.errors.join(' ')))
+ok('the refusal lists the approved audience choices', /everyone, a region, a location, or an employee group/i.test(unknownType.errors.join(' ')))
 
 const longTitle = planDelivery({
   draft: { title: 'x'.repeat(201), body: 'y', audience: { type: 'all', values: [] } },
@@ -287,12 +290,23 @@ const atLimit = planDelivery({
 ok('a title and message at the limit are allowed', atLimit.ok === true)
 
 const groupPlan = planDelivery({
-  draft: { title: 'x', body: 'y', audience: { type: 'group' as unknown as 'all', values: ['b-airport'] } },
+  draft: { title: 'x', body: 'y', audience: { type: 'group', values: ['group-west'] } },
   senderRole: 'ORGANIZATION_OWNER',
   senderBusinessIds: OWNER.businessIds,
   locations: LOCATIONS,
+  group: { id: 'group-west', name: 'West team', businessIds: ['b-airport'], userIds: ['u-west'] },
 })
-ok('named groups are rejected until their membership model is approved', groupPlan.ok === false)
+ok('a saved group resolves only its current open assigned locations', groupPlan.ok && groupPlan.businessIds.join(',') === 'b-airport')
+ok('group audience confirmation includes its server-resolved label', groupPlan.audienceLabel === 'Employee group: West team')
+const savedGroupAnnouncement = record({
+  audienceType: 'group',
+  audienceValues: ['group-west', 'West team'],
+  recipientUserIds: [OWNER.userId],
+})
+ok('a group announcement is visible to a snapshotted member', announcementReaches(savedGroupAnnouncement, OWNER).visible)
+ok('a group announcement stays hidden from a non-member at the same location', !announcementReaches(savedGroupAnnouncement, WEST_MANAGER).visible)
+ok('an empty group snapshot is not broadened to the whole location', !announcementReaches(record({ audienceType: 'group', audienceValues: ['empty-group', 'Empty group'], recipientUserIds: [] }), OWNER).visible)
+ok('an unsnapshotted group announcement fails closed', !announcementReaches(record({ audienceType: 'group', audienceValues: ['legacy-group'] }), OWNER).visible)
 
 // ─── Wording ──────────────────────────────────────────────────────────────
 
@@ -350,7 +364,12 @@ ok('the page checks the read capability before loading', page.includes("can(cont
 ok('the page checks the send capability before offering the form', page.includes("can(context.role, 'announcements.send')"))
 ok('the page never injects announcement HTML', !page.includes('dangerouslySetInnerHTML') && !inbox.includes('dangerouslySetInnerHTML'))
 ok('the announcement body is rendered as text', inbox.includes('whitespace-pre-line'))
-ok('no external delivery is wired in', !/sendEmail|sendSms|nodemailer|twilio/i.test(listRoute + page + inbox))
+ok('announcement publishing uses the existing queued-delivery helper', /queueAnnouncementDelivery/.test(delivery))
+const publishTransactionEnd = delivery.indexOf('\n  } catch {', delivery.indexOf('created = await prisma.$transaction'))
+const outboundQueueStart = delivery.indexOf('const queue = await queueAnnouncementDelivery')
+ok('the in-app announcement commits before outbound notifications are queued', publishTransactionEnd >= 0 && outboundQueueStart > publishTransactionEnd)
+ok('outbound queue failures are returned as warnings after publication', delivery.includes('deliveryWarning = queue.error') && delivery.includes('error: deliveryWarning'))
+ok('provider credentials are not wired into the route or screen', !/sendEmail|sendSms|nodemailer|twilio/i.test(listRoute + page + inbox))
 
 // ─── Mobile and accessibility (static guard, not a screen-reader audit) ───
 
@@ -367,7 +386,7 @@ ok('the message field carries its id', /id="announcement-body"/.test(inbox))
 ok('the sent date is marked up as a time element', inbox.includes('<time dateTime='))
 ok('the inbox is a semantic list', inbox.includes('<ul') && inbox.includes('<li'))
 ok('no click handler is attached to a bare div', !/<div[^>]*onClick/.test(inbox))
-ok('the send action needs a second click', inbox.includes('Review before sending') && /onClick=\{send\}/.test(inbox))
+ok('the send action requires an explicit second confirmation', inbox.includes('Review recipients') && inbox.includes('Confirm and publish') && /onClick=\{send\}/.test(inbox))
 ok('the page has a top-level heading', (page.match(/<h1/g) ?? []).length >= 1)
 ok('the client component starts at h2, never a second h1', !inbox.includes('<h1') && inbox.includes('<h2'))
 ok('the page renders the inbox component', page.includes('AnnouncementInbox'))
@@ -380,6 +399,11 @@ ok('the inbox is reachable from the barber sidebar', barberNavigation.includes("
 ok('the read receipt is unique per person and announcement', schema.includes('@@unique([announcementId, userId])'))
 ok('the receipt carries the organization for isolation', /model OrganizationAnnouncementRead[\s\S]*organizationId String/.test(schema))
 ok('the delivered set is stored on the announcement', schema.includes('resolvedBusinessIds String[]'))
+ok('announcement recipient snapshots are stored at send time', schema.includes('recipientUserIds String[]'))
+ok('confirmed publication has an idempotency key', schema.includes('idempotencyKey String? @unique'))
+ok('employee groups are organization-scoped and persisted', /model OrganizationEmployeeGroup[\s\S]*organizationId String[\s\S]*@@unique\(\[organizationId, name\]\)/.test(schema))
+ok('group membership prevents duplicate members', schema.includes('@@unique([groupId, userId])'))
+ok('group management uses session-derived organization scope', source('src/app/api/dashboard/organization/employee-groups/route.ts').includes('resolveOrganizationContext(auth.user.id)'))
 ok('a receipt is deleted with its announcement', /announcement\s+OrganizationAnnouncement\s+@relation\([^)]*onDelete: Cascade/.test(schema))
 
 console.log(`\nOrganization announcement inbox: ${passed} passed, ${failed} failed`)

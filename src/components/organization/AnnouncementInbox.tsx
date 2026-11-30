@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -43,12 +43,20 @@ interface Props {
   canSend: boolean
   locations: ComposeLocation[]
   regions: string[]
+  groups: Array<{ id: string; name: string; description: string | null; active: boolean }>
   emptyCopy: string
 }
 
-type AudienceChoice = 'all' | 'region' | 'location'
+type AudienceChoice = 'all' | 'region' | 'location' | 'group'
+type ServerPreview = {
+  fingerprint: string
+  audienceLabel: string
+  explanation: string
+  counts: { inApp: number; email: number; sms: number }
+  exclusions: Array<{ reason: string; count: number; explanation: string }>
+}
 
-export function AnnouncementInbox({ items, canSend, locations, regions, emptyCopy }: Props) {
+export function AnnouncementInbox({ items, canSend, locations, regions, groups, emptyCopy }: Props) {
   const router = useRouter()
 
   // Only the marks made in this visit are tracked locally; the list itself stays the
@@ -63,21 +71,23 @@ export function AnnouncementInbox({ items, canSend, locations, regions, emptyCop
   const [choice, setChoice] = useState<AudienceChoice>('all')
   const [chosenRegions, setChosenRegions] = useState<string[]>([])
   const [chosenLocations, setChosenLocations] = useState<string[]>([])
+  const [chosenGroup, setChosenGroup] = useState('')
   const [reviewing, setReviewing] = useState(false)
+  const [preview, setPreview] = useState<ServerPreview | null>(null)
+  const [idempotencyKey, setIdempotencyKey] = useState('')
   const [composeError, setComposeError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
 
-  const view = useMemo(
-    () => items.map((item) => ({ ...item, isNew: item.isNew && !markedHere[item.id] })),
-    [items, markedHere],
-  )
+  const view = items.map((item) => ({ ...item, isNew: item.isNew && !markedHere[item.id] }))
   const unread = view.filter((item) => item.isNew).length
-
-  const recipients = useMemo(() => {
-    if (choice === 'all') return locations
-    if (choice === 'region') return locations.filter((location) => location.region && chosenRegions.includes(location.region))
-    return locations.filter((location) => chosenLocations.includes(location.id))
-  }, [choice, chosenRegions, chosenLocations, locations])
+  const audience = choice === 'all'
+    ? { type: 'all' as const, values: [] }
+    : choice === 'region'
+      ? { type: 'region' as const, values: chosenRegions }
+      : choice === 'location'
+        ? { type: 'location' as const, values: chosenLocations }
+        : { type: 'group' as const, values: chosenGroup ? [chosenGroup] : [] }
+  const draft = { title: title.trim(), body: message.trim(), audience }
 
   async function markRead(id: string) {
     setBusy(id)
@@ -99,68 +109,83 @@ export function AnnouncementInbox({ items, canSend, locations, regions, emptyCop
     }
   }
 
-  function review(event: React.FormEvent) {
+  async function review(event: React.FormEvent) {
     event.preventDefault()
     setComposeError(null)
     setNotice(null)
-    if (!title.trim()) {
-      setComposeError('An announcement needs a title.')
-      return
+    if (!title.trim()) return setComposeError('An announcement needs a title.')
+    if (!message.trim()) return setComposeError('An announcement needs a message.')
+    if (choice === 'region' && chosenRegions.length === 0) return setComposeError('Choose at least one region.')
+    if (choice === 'location' && chosenLocations.length === 0) return setComposeError('Choose at least one location.')
+    if (choice === 'group' && !chosenGroup) return setComposeError('Choose an employee group.')
+    setSending(true)
+    try {
+      const response = await fetch('/api/dashboard/organization/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'preview', ...draft }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setComposeError(typeof data.error === 'string' ? data.error : 'The recipient list could not be checked.')
+        return
+      }
+      setPreview(data as ServerPreview)
+      setIdempotencyKey(window.crypto.randomUUID())
+      setReviewing(true)
+    } catch {
+      setComposeError('The recipient list could not be checked. Nothing was sent.')
+    } finally {
+      setSending(false)
     }
-    if (!message.trim()) {
-      setComposeError('An announcement needs a message.')
-      return
-    }
-    if (choice === 'region' && chosenRegions.length === 0) {
-      setComposeError('Choose at least one region.')
-      return
-    }
-    if (choice === 'location' && chosenLocations.length === 0) {
-      setComposeError('Choose at least one location.')
-      return
-    }
-    if (recipients.length === 0) {
-      setComposeError('No open location in your scope matches that audience, so there is nobody to send to.')
-      return
-    }
-    setReviewing(true)
   }
 
   async function send() {
+    if (!preview || !idempotencyKey) return
     setSending(true)
     setComposeError(null)
     try {
-      const res = await fetch('/api/dashboard/organization/announcements', {
+      const response = await fetch('/api/dashboard/organization/announcements', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: title.trim(),
-          body: message.trim(),
-          audience:
-            choice === 'all'
-              ? { type: 'all', values: [] }
-              : choice === 'region'
-                ? { type: 'region', values: chosenRegions }
-                : { type: 'location', values: chosenLocations },
+          action: 'publish',
+          ...draft,
+          fingerprint: preview.fingerprint,
+          idempotencyKey,
         }),
       })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        setComposeError(typeof data?.error === 'string' ? data.error : 'That did not work. Nothing was sent.')
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        if (data.reason === 'preview-changed' && data.fingerprint) {
+          setPreview({
+            fingerprint: data.fingerprint,
+            audienceLabel: data.audienceLabel,
+            explanation: data.explanation,
+            counts: data.counts,
+            exclusions: data.exclusions,
+          })
+          setComposeError('The audience changed. Review the updated counts and exclusions before confirming again.')
+          return
+        }
+        setComposeError(typeof data.error === 'string' ? data.error : 'That did not work. Nothing was published.')
         return
       }
-      const count = typeof data?.deliveredTo === 'number' ? data.deliveredTo : recipients.length
-      setNotice(`Sent to ${count} open location${count === 1 ? '' : 's'}. Nobody was emailed or texted.`)
-      if (typeof data?.warning === 'string' && data.warning) setError(data.warning)
+      const queued = typeof data.queued === 'number' ? data.queued : 0
+      setNotice(`Published to the in-app inbox. ${queued} email${queued === 1 ? '' : 's'} queued; text messages remain off.`)
+      if (typeof data.warning === 'string' && data.warning) setError(data.warning)
       setTitle('')
       setMessage('')
       setChoice('all')
       setChosenRegions([])
       setChosenLocations([])
+      setChosenGroup('')
+      setPreview(null)
+      setIdempotencyKey('')
       setReviewing(false)
       router.refresh()
     } catch {
-      setComposeError('The connection dropped. Nothing was sent.')
+      setComposeError('The connection dropped. Check the inbox before trying again.')
     } finally {
       setSending(false)
     }
@@ -259,39 +284,47 @@ export function AnnouncementInbox({ items, canSend, locations, regions, emptyCop
             Send an announcement
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            It appears in the inbox of people at the open locations you choose. Nobody is emailed or texted, and closed
-            locations are never included.
+            Review who can receive it before publishing. Closed locations are never included, and text messages stay off unless they are explicitly enabled.
           </p>
 
           {locations.length === 0 ? (
             <p className="mt-4 text-sm text-muted-foreground">
               You have no open location to send to yet, so there is nothing to address.
             </p>
-          ) : reviewing ? (
-            <div className="mt-4 space-y-4">
+          ) : reviewing && preview ? (
+            <div className="mt-4 flex flex-col gap-4">
               <div className="rounded-lg border border-border p-4">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">About to send</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Review before publishing</p>
                 <p className="mt-1 break-words text-base font-semibold text-foreground">{title.trim()}</p>
                 <p className="mt-2 whitespace-pre-line break-words text-sm text-foreground">{message.trim()}</p>
-                <p className="mt-3 text-sm text-foreground">
-                  To {recipients.length} open location{recipients.length === 1 ? '' : 's'}:{' '}
-                  <span className="break-words text-muted-foreground">
-                    {choice === 'all' ? 'every location you look after' : recipients.map((location) => location.name).join(', ')}
-                  </span>
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  This cannot be unsent. Every recipient can mark it read, and read marks are private to them.
-                </p>
+                <p className="mt-3 text-sm font-medium text-foreground">Audience: {preview.audienceLabel}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{preview.explanation}</p>
+                <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+                  <div><dt className="text-xs text-muted-foreground">In-app recipients</dt><dd className="text-lg font-semibold">{preview.counts.inApp}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Email recipients</dt><dd className="text-lg font-semibold">{preview.counts.email}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">SMS recipients</dt><dd className="text-lg font-semibold">{preview.counts.sms}</dd></div>
+                </dl>
+                <p className="mt-3 text-xs text-muted-foreground">SMS is currently disabled. Eligible email messages are queued; they are not shown as sent until the mail provider accepts them.</p>
+                {preview.exclusions.length > 0 && (
+                  <div className="mt-4 border-t border-border pt-3">
+                    <h3 className="text-sm font-medium">People left out</h3>
+                    <ul className="mt-2 flex flex-col gap-2 text-sm text-muted-foreground">
+                      {preview.exclusions.map((exclusion) => <li key={exclusion.reason}>{exclusion.count} — {exclusion.explanation}</li>)}
+                    </ul>
+                  </div>
+                )}
+                <p className="mt-3 text-xs text-muted-foreground">Publishing cannot be undone. The server will check the audience again before it is saved.</p>
               </div>
+              {composeError && <p role="alert" className="text-sm text-destructive">{composeError}</p>}
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Button type="button" className="min-h-11 w-full sm:w-auto" onClick={send} disabled={sending}>
-                  {sending ? 'Sending…' : `Send to ${recipients.length} location${recipients.length === 1 ? '' : 's'}`}
+                  {sending ? 'Publishing…' : 'Confirm and publish'}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   className="min-h-11 w-full sm:w-auto"
-                  onClick={() => setReviewing(false)}
+                  onClick={() => { setReviewing(false); setPreview(null) }}
                   disabled={sending}
                 >
                   Go back and edit
@@ -422,11 +455,24 @@ export function AnnouncementInbox({ items, canSend, locations, regions, emptyCop
                       ))}
                     </div>
                   )}
-                </div>
 
-                <p className="text-xs text-muted-foreground">
-                  {recipients.length} open location{recipients.length === 1 ? '' : 's'} would receive this.
-                </p>
+                  {groups.length > 0 && (
+                    <label className="flex min-h-11 items-center gap-3 rounded-lg border border-border px-3 text-sm text-foreground">
+                      <input type="radio" name="audience" value="group" checked={choice === 'group'} onChange={() => setChoice('group')} className="h-4 w-4" />
+                      Saved employee group
+                    </label>
+                  )}
+                  {choice === 'group' && (
+                    <div className="flex flex-col gap-1 pl-7">
+                      <Label htmlFor="announcement-group">Employee group</Label>
+                      <select id="announcement-group" value={chosenGroup} onChange={(event) => setChosenGroup(event.target.value)} className="min-h-11 rounded-md border border-border bg-background px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <option value="">Choose a group</option>
+                        {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+                      </select>
+                      {groups.find((group) => group.id === chosenGroup)?.description && <p className="text-xs text-muted-foreground">{groups.find((group) => group.id === chosenGroup)?.description}</p>}
+                    </div>
+                  )}
+                </div>
               </fieldset>
 
               {composeError && (
@@ -435,8 +481,8 @@ export function AnnouncementInbox({ items, canSend, locations, regions, emptyCop
                 </p>
               )}
 
-              <Button type="submit" className="min-h-11 w-full sm:w-auto">
-                Review before sending
+              <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={sending}>
+                {sending ? 'Checking recipients…' : 'Review recipients'}
               </Button>
             </form>
           )}
