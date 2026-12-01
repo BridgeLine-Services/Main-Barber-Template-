@@ -45,6 +45,12 @@ cryptographic secrets scoped to a single appointment or customer.
 | Guarded with no visible tenant predicate, reviewed and cleared | 12 |
 | No guard and no public-handling evidence | 0 |
 
+Every route also carries a classification, because "tenant-scoped" is not one thing and a
+corporate aggregate, a platform screen and a public booking endpoint have different correct
+answers. Current reading: 102 business-scoped, 2 organization-scoped, 2 dual, 21 scoped inside
+a service the route calls, 28 platform-scoped, 49 public, 3 auth or webhook, 4 retired, and 7
+reviewed exceptions with no tenant predicate by design.
+
 The 12 cleared routes are listed in `docs/TENANT-INVENTORY.md` with the reason each is
 correct: they act on the signed-in account, on a token the caller already presented, on a
 cron sweep that scopes each shop itself, or on a signature-verified webhook. The reasons live

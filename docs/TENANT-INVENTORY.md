@@ -119,226 +119,240 @@ Count: **89** of 94 models, including indirect and organization scopes.
 Count: **218**. Guarded and visibly scoped: **176**.
 Guarded with no visible tenant filter: **12**. Public by design with tenant resolution or rate limiting: **30**. No guard and no public-handling evidence: **0**.
 
-| Route | Guards | Public handling | Visible tenant filters | Tenant models touched |
-| --- | --- | --- | --- | --- |
-| `api/appointments` | — | retired route returns Gone | — | — |
-| `api/appointments/[id]` | — | retired route returns Gone | — | — |
-| `api/appointments/lookup` | — | rate limited | — | Appointment |
-| `api/auth/[...nextauth]` | — | public authentication protocol endpoint | — | — |
-| `api/auth/2fa/required` | — | rate limited | — | User |
-| `api/auth/accept-invitation` | getServerSession | rate limited, retired route returns Gone | businessId in where, businessId on write | AuditLog, Business, StaffInvitation, User |
-| `api/auth/accept-organization-invitation` | requireAuth | — | — | — |
-| `api/auth/change-password` ⚠️ | getServerSession | — | — | User |
-| `api/auth/forgot-password` | — | rate limited | businessId on write | AuditLog, User |
-| `api/auth/register` | — | rate limited | — | User |
-| `api/auth/reset-password` | — | rate limited | businessId on write | AuditLog, User |
-| `api/availability` | — | resolveBusinessId, rate limited | businessId in where | Barber |
-| `api/availability/check` | — | resolveBusinessId, rate limited | businessId in where | Appointment, Barber, BlockedTime, Business, Schedule, Service |
-| `api/availability/earliest` | — | resolveBusinessId, rate limited | businessId in where | Business |
-| `api/barbers` | — | server-resolved public tenant, rate limited | businessId in where | Barber |
-| `api/contact` | — | rate limited | — | — |
-| `api/cron/maintenance-report` ⚠️ | CRON_SECRET bearer | health/readiness response only | — | MaintenanceAction |
-| `api/cron/memberships` ⚠️ | CRON_SECRET bearer | — | — | Business |
-| `api/cron/organization-invitation-delivery` | CRON_SECRET bearer | — | — | — |
-| `api/cron/organization-report-delivery` | CRON_SECRET bearer | — | — | — |
-| `api/cron/reminders` | CRON_SECRET bearer | — | — | — |
-| `api/cron/review-requests` | CRON_SECRET bearer | — | — | — |
-| `api/dashboard/analytics` | getServerSession | — | — | — |
-| `api/dashboard/appointments` | resolveOrganizationContext, requireStaff | rate limited | businessId in where, businessId in where object, tenant transaction helper | Appointment, Barber, Business, Customer |
-| `api/dashboard/appointments/[id]` | requireStaff | rate limited | businessId in where | Appointment |
-| `api/dashboard/audit-logs` | requireBusinessAdmin | — | businessId in where object | AuditLog |
-| `api/dashboard/availability-overrides` | getServerSession | — | businessId in where, ownership comparison | AvailabilityOverride, Barber |
-| `api/dashboard/barber-mode/history` | getServerSession | — | businessId in where | Appointment, Business, Customer, RetentionSettings |
-| `api/dashboard/barber-services` | getServerSession | — | businessId in where | Barber, BarberService, Service |
-| `api/dashboard/barbers` | getServerSession | — | businessId in where, businessId on write | Barber, Service, User |
-| `api/dashboard/barbers/[id]` | getServerSession | — | businessId in where, businessId on write | Appointment, AuditLog, Barber, BarberService, MediaAsset, Service, User |
-| `api/dashboard/before-after` | getServerSession | — | businessId in where, businessId on write | Barber, BeforeAfterPair, MediaAsset, Service |
-| `api/dashboard/before-after/[id]` | getServerSession | — | businessId in where | Barber, BeforeAfterPair, MediaAsset, Service |
-| `api/dashboard/blocked-times` | getServerSession | — | businessId in where object, businessId on write | BlockedTime |
-| `api/dashboard/blocked-times/[id]` | getServerSession | — | businessId in where | BlockedTime |
-| `api/dashboard/booking-questions` | requireBusinessAdmin | — | businessId in where, businessId on write | BookingQuestion |
-| `api/dashboard/business/deactivate` | getServerSession | — | businessId in where | Business |
-| `api/dashboard/business/export` | getServerSession | — | businessId in where | Appointment, Barber, BlockedTime, Business, BusinessClosure, Customer, MediaAsset, Service, WebsiteContent |
-| `api/dashboard/business/reactivate` | getServerSession | — | businessId in where | Business |
-| `api/dashboard/calendar-feed` | getServerSession | — | businessId in where, businessId in where object | Appointment, Business |
-| `api/dashboard/cancellation-fill/[appointmentId]` | getServerSession | — | — | — |
-| `api/dashboard/cancellations` | getServerSession | — | businessId in where | CancellationRecord |
-| `api/dashboard/closures` | getServerSession | — | businessId in where, businessId on write | AuditLog, BusinessClosure |
-| `api/dashboard/closures/[id]` | getServerSession | — | businessId in where, businessId on write, ownership comparison | AuditLog, BusinessClosure |
-| `api/dashboard/commissions/entries` | requireOwner | — | businessId in where object | CommissionEntry |
-| `api/dashboard/commissions/entries/[id]` | requireOwner | — | businessId in where | CommissionEntry |
-| `api/dashboard/commissions/my` | requireAuth | — | businessId in where | BarberCommissionParticipation, CommissionEntry |
-| `api/dashboard/commissions/participation` ⚠️ | requireAuth | — | — | BarberCommissionParticipation |
-| `api/dashboard/commissions/report` | requireOwner | — | businessId in where | Barber |
-| `api/dashboard/commissions/rules` | requireOwner | — | businessId in where | Barber, CommissionRule, Service |
-| `api/dashboard/commissions/rules/[id]` | requireOwner | — | businessId in where | CommissionRule |
-| `api/dashboard/commissions/settings` | requireOwner | — | businessId in where | CommissionRule, CommissionSettings |
-| `api/dashboard/create-shop` | requireAuth | — | businessId on write | Business, User |
-| `api/dashboard/customers` | getServerSession | — | businessId in where object, tenant transaction helper | Customer |
-| `api/dashboard/customers/[id]` | getServerSession, customer portal session token | — | businessId in where | Appointment, Customer, PortalSession, User |
-| `api/dashboard/customers/[id]/intelligence` | getServerSession | — | businessId in where | Customer |
-| `api/dashboard/customers/[id]/rebook` | getServerSession | — | businessId in where, businessId on write | AuditLog, Barber, Customer, Service |
-| `api/dashboard/customers/[id]/tags` | getServerSession | — | businessId in where, businessId on write | AuditLog, CustomerTagAssignment |
-| `api/dashboard/customers/export` | getServerSession | — | businessId in where | Customer |
-| `api/dashboard/ecommerce/orders` | getServerSession | — | — | — |
-| `api/dashboard/ecommerce/orders/[id]` | getServerSession | — | businessId in where | Payment, ShopOrder |
-| `api/dashboard/ecommerce/products` | getServerSession | — | businessId in where, businessId on write | Product |
-| `api/dashboard/ecommerce/settings` | getServerSession | — | businessId in where | EcommerceSettings |
-| `api/dashboard/factory-launch` ⚠️ | requireOwner | — | — | User |
-| `api/dashboard/factory-status` ⚠️ | requireOwner | — | — | User |
-| `api/dashboard/faqs` | requireBusinessAdmin | — | businessId in where, businessId on write | Faq |
-| `api/dashboard/faqs/[id]` | requireBusinessAdmin | — | businessId in where | Faq |
-| `api/dashboard/features` | requireOwner | — | businessId in where, businessId on write | AuditLog, Business |
-| `api/dashboard/gift-cards` | requireStaff | — | — | — |
-| `api/dashboard/gift-cards/[id]` | requireStaff | — | — | — |
-| `api/dashboard/gift-cards/[id]/adjust` | requireStaff | — | — | — |
-| `api/dashboard/gift-cards/settings` | requireStaff | — | businessId in where | GiftCardSettings |
-| `api/dashboard/google-business` | getServerSession | — | — | — |
-| `api/dashboard/google-business/callback` | getServerSession | — | — | — |
-| `api/dashboard/growth-stage` | requireOwner | — | — | — |
-| `api/dashboard/growth/analytics` | requireAuth | — | businessId in where, tenant transaction helper | Appointment, Barber, CommissionEntry, CommissionSettings, Payment, ReferralAttribution, Schedule |
-| `api/dashboard/inventory` | getServerSession | — | businessId in where object, businessId on write | AuditLog, InventoryItem |
-| `api/dashboard/inventory/[id]` | getServerSession | — | businessId in where, businessId on write | AuditLog, InventoryItem |
-| `api/dashboard/loyalty/customer` | getServerSession | — | businessId in where | BusinessRewardProgram, Customer |
-| `api/dashboard/loyalty/program` | getServerSession | — | businessId in where, businessId on write | AuditLog, BusinessRewardProgram |
-| `api/dashboard/marketing/campaigns` | getServerSession | — | businessId in where | MarketingCampaign |
-| `api/dashboard/marketing/campaigns/[id]` | getServerSession | — | businessId in where | MarketingCampaign |
-| `api/dashboard/marketing/campaigns/[id]/send` | getServerSession | — | — | — |
-| `api/dashboard/marketing/performance` | getServerSession | — | businessId in where, tenant transaction helper | Appointment, MarketingCampaign, ReferralAttribution |
-| `api/dashboard/media` | getServerSession | — | businessId in where, businessId in where object, businessId on write, ownership comparison | Barber, BarberService, MediaAsset, Service |
-| `api/dashboard/media/upload` | getServerSession | — | — | — |
-| `api/dashboard/memberships` | requireBusinessAdmin | — | businessId in where, businessId on write | Customer, Membership, MembershipPlan, Payment |
-| `api/dashboard/memberships/[id]` | requireBusinessAdmin | — | businessId in where | Membership, MembershipUsage, Payment |
-| `api/dashboard/memberships/[id]/cancel` | requireBusinessAdmin | — | — | — |
-| `api/dashboard/memberships/plans` | requireBusinessAdmin | — | businessId in where, businessId on write | Membership, MembershipPlan |
-| `api/dashboard/memberships/settings` | requireBusinessAdmin | — | businessId in where | MembershipSettings |
-| `api/dashboard/no-shows` | getServerSession | — | businessId in where, businessId on write | Appointment, AuditLog, NoShowPolicy |
-| `api/dashboard/notifications` | requireStaff | — | businessId in where object | NotificationLog |
-| `api/dashboard/onboarding` | requireOwner | public tenant selected by server-verified shop slug | businessId in where | Barber, Business, Service, User |
-| `api/dashboard/onboarding/review` | requireOwner | — | businessId in where | Barber, Business, Service, User |
-| `api/dashboard/onboarding/services` | requireOwner | — | businessId in where, businessId on write | Service |
-| `api/dashboard/onboarding/services/[id]` | requireOwner | — | businessId in where | Service |
-| `api/dashboard/onboarding/team` | requireOwner | public tenant selected by server-verified shop slug | businessId in where, businessId on write | Barber |
-| `api/dashboard/onboarding/team/[id]` | requireOwner | — | businessId in where | Barber, Schedule |
-| `api/dashboard/openings/candidates` | getServerSession | — | businessId in where | Customer |
-| `api/dashboard/openings/offer` | getServerSession | — | businessId in where, businessId on write | Appointment, Barber, Customer, Service, WaitlistEntry |
-| `api/dashboard/organization` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/announcements` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/announcements/[id]/read` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/announcements/unread` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/assignments` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/assignments/[id]` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/branding` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/employee-groups` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/employee-groups/[id]` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/franchises/[businessId]/transfer` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/invitations` | requireAuth, resolveOrganizationContext | — | organizationId in where | OrganizationMember, User |
-| `api/dashboard/organization/invitations/[id]` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/locations` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/locations/[id]` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/members/[id]` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/pricing-requests` | requireAuth, resolveOrganizationContext | — | businessId in where, organizationId in where, businessId on write | OrganizationConfigAudit, OrganizationServicePriceRequest, OrganizationServiceTemplate, User |
-| `api/dashboard/organization/pricing-requests/[id]` | requireAuth, resolveOrganizationContext | — | businessId in where, organizationId in where | OrganizationConfigAudit, OrganizationServicePriceException, OrganizationServicePriceRequest |
-| `api/dashboard/organization/regions` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/report` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/report/schedule` | requireAuth, resolveOrganizationContext | — | organizationId in where, organizationId in where object | OrganizationReportingConfiguration |
-| `api/dashboard/organization/service-templates` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/organization/service-templates/[id]` | requireAuth, resolveOrganizationContext | — | — | — |
-| `api/dashboard/ownership-transfer` | getServerSession | — | businessId in where | User |
-| `api/dashboard/payments` | getServerSession | — | businessId in where object | Payment |
-| `api/dashboard/payments/[id]/receipt` | getServerSession | — | businessId in where | Payment |
-| `api/dashboard/payments/[id]/refund` | getServerSession | — | businessId in where | Payment |
-| `api/dashboard/payments/checkout/[appointmentId]` | getServerSession | — | businessId in where | Appointment |
-| `api/dashboard/payments/fee` | getServerSession | — | businessId in where | Appointment |
-| `api/dashboard/payments/intent` | getServerSession | — | businessId in where | Appointment |
-| `api/dashboard/payments/reconciliation` | getServerSession | — | businessId in where | Appointment, Payment |
-| `api/dashboard/payments/settings` | getServerSession | — | businessId in where | PaymentSettings |
-| `api/dashboard/payments/summary` | getServerSession | — | businessId in where | Appointment, Payment |
-| `api/dashboard/payroll/my` | requireAuth | — | — | — |
-| `api/dashboard/payroll/reports` | requireOwner | — | businessId in where | PayrollReport |
-| `api/dashboard/payroll/reports/[id]` | requireOwner | — | — | — |
-| `api/dashboard/payroll/reports/[id]/adjustments` | requireOwner | — | — | — |
-| `api/dashboard/payroll/reports/[id]/export` | requireOwner | — | — | — |
-| `api/dashboard/payroll/reports/[id]/status` | requireOwner | — | — | — |
-| `api/dashboard/payroll/settings` | requireOwner | — | businessId in where | PayrollSettings |
-| `api/dashboard/profile` | requireAuth | — | businessId in where, ownership comparison | Barber |
-| `api/dashboard/rebooking/send` | getServerSession | — | businessId on write | AuditLog |
-| `api/dashboard/rebooking/tasks` | getServerSession | — | — | — |
-| `api/dashboard/recurring/create` | getServerSession | — | — | — |
-| `api/dashboard/recurring/preview` | getServerSession | — | — | — |
-| `api/dashboard/referrals` | requireOwner, requireAuth | — | businessId in where, businessId on write, tenant transaction helper | Appointment, Customer, Payment, ReferralAttribution, ReferralCode, ReferralProgram |
-| `api/dashboard/referrals/customers` | requireOwner | — | businessId in where | Customer |
-| `api/dashboard/referrals/rewards` | getServerSession | — | — | — |
-| `api/dashboard/reliability/approvals/[id]` | requireOwner | — | businessId in where, businessId on write | AuditLog, MaintenanceAction, MaintenanceActionApproval |
-| `api/dashboard/reliability/proposals` | requireOwner | — | businessId in where | MaintenanceAction |
-| `api/dashboard/review-requests` | requireBusinessAdmin | — | — | — |
-| `api/dashboard/review-requests/report` | requireBusinessAdmin | — | businessId in where | Appointment, ReviewRequest |
-| `api/dashboard/review-requests/settings` | requireBusinessAdmin | — | — | — |
-| `api/dashboard/reviews` | getServerSession | resolveBusinessId | businessId in where, businessId in where object, businessId on write | Barber, Review |
-| `api/dashboard/schedule` | getServerSession | — | businessId in where | Barber, Schedule |
-| `api/dashboard/security/2fa` ⚠️ | requireBusinessAdmin | — | — | User |
-| `api/dashboard/security/2fa/confirm` | requireBusinessAdmin | rate limited | — | — |
-| `api/dashboard/security/2fa/disable` ⚠️ | requireBusinessAdmin | rate limited | — | User |
-| `api/dashboard/security/2fa/start` ⚠️ | requireBusinessAdmin | rate limited | — | User |
-| `api/dashboard/security/sessions` | requireBusinessAdmin | rate limited | — | — |
-| `api/dashboard/security/sessions/[id]/revoke` | requireBusinessAdmin | rate limited | — | — |
-| `api/dashboard/security/sessions/revoke` ⚠️ | requireBusinessAdmin | rate limited | — | User |
-| `api/dashboard/seo` | requireBusinessAdmin | — | businessId in where, businessId on write | BusinessSEO |
-| `api/dashboard/services` | getServerSession | — | businessId in where, businessId on write | Barber, Service |
-| `api/dashboard/services/[id]` | getServerSession | — | businessId in where | Appointment, BarberService, Service |
-| `api/dashboard/settings` | requireBusinessAdmin | — | businessId in where | BookingQuestion, Business, BusinessSEO, WebsiteContent |
-| `api/dashboard/settings/reset-shop` | getServerSession | — | businessId in where, businessId on write | AuditLog, Barber, Faq, MediaAsset, Review, Service |
-| `api/dashboard/staff` | getServerSession | — | businessId in where, businessId on write | AuditLog, Barber, StaffInvitation, User |
-| `api/dashboard/staff/[id]` | getServerSession | — | businessId in where, businessId on write, ownership comparison | AuditLog, Barber, User |
-| `api/dashboard/staff/invitations/[id]` | getServerSession | — | businessId in where, businessId on write | AuditLog, StaffInvitation |
-| `api/dashboard/template-version` | requireOwner | — | — | — |
-| `api/dashboard/theme` | getServerSession | — | businessId in where | Business |
-| `api/dashboard/time-clock/access` | requireOwner | — | businessId in where | Barber, BarberTimeClockAccess |
-| `api/dashboard/time-clock/break` | requireAuth | — | — | — |
-| `api/dashboard/time-clock/clock` | requireAuth | — | — | — |
-| `api/dashboard/time-clock/entries` | requireAuth | — | businessId in where | Business, TimeClockEntry |
-| `api/dashboard/time-clock/entries/[id]` | requireAuth | — | businessId in where | TimeClockEntry |
-| `api/dashboard/time-clock/export` | requireAuth | — | businessId in where | Business, TimeClockEntry |
-| `api/dashboard/time-clock/my` | requireAuth | — | businessId in where | Business, TimeClockBreak, TimeClockEntry |
-| `api/dashboard/time-clock/report` | requireAuth | — | businessId in where | Business, TimeClockEntry |
-| `api/dashboard/time-clock/settings` | requireOwner | — | businessId in where | TimeClockSettings |
-| `api/dashboard/time-clock/status` | requireAuth | — | businessId in where | Business |
-| `api/dashboard/waitlist` | getServerSession | — | businessId in where, businessId in where object, ownership comparison | Business, WaitlistEntry |
-| `api/dashboard/website-content/publish` | getServerSession | — | businessId in where | WebsiteContent, WebsiteContentVersion |
-| `api/dashboard/website-content/versions` | getServerSession | — | businessId in where | WebsiteContentVersion |
-| `api/dashboard/website-content/versions/[id]/restore` | getServerSession | — | businessId in where | WebsiteContent, WebsiteContentVersion |
-| `api/ecommerce/checkout` | — | public tenant selected by server-verified shop slug | — | Business |
-| `api/ecommerce/order-status` | — | public tenant selected by server-verified shop slug | businessId in where | Business, ShopOrder |
-| `api/ecommerce/products` | — | public tenant selected by server-verified shop slug | — | Business |
-| `api/gift-cards/purchase` | — | server-resolved public tenant | — | — |
-| `api/gift-cards/status` | — | server-resolved public tenant | — | — |
-| `api/health` | — | health/readiness response only | — | Business |
-| `api/health/ready` | — | health/readiness response only | — | — |
-| `api/platform/businesses` | requirePlatformOwner | public tenant selected by server-verified shop slug | businessId in where | Business, User |
-| `api/portal/appointments` | getServerSession | server-resolved public tenant | businessId in where | Appointment |
-| `api/portal/appointments/[id]` | getServerSession | server-resolved public tenant, rate limited | businessId in where, businessId on write | Appointment, AuditLog, RescheduleHistory |
-| `api/portal/me` | getServerSession | server-resolved public tenant | — | — |
-| `api/portal/referrals` | getServerSession | server-resolved public tenant | businessId in where, businessId on write | Appointment, ReferralAttribution, ReferralCode, ReferralProgram |
-| `api/public/appointments` | getServerSession | resolveBusinessId, rate limited | businessId in where | Appointment, Barber, Business, RetentionSettings |
-| `api/public/appointments/[token]` | — | rate limited | — | Appointment |
-| `api/public/appointments/[token]/calendar` | — | rate limited | — | Appointment |
-| `api/public/appointments/[token]/cancel` | — | rate limited | businessId in where | Appointment, Business |
-| `api/public/appointments/[token]/reschedule` | — | rate limited | businessId on write | Appointment, RescheduleHistory |
-| `api/public/booking-questions` | — | server-resolved public tenant | businessId in where | BookingQuestion |
-| `api/public/policies` | — | server-resolved public tenant | — | — |
-| `api/public/portal/data-export` | customer portal session token | server-resolved public tenant | businessId in where | Appointment, Customer, PortalSession |
-| `api/public/portal/delete-account` | customer portal session token | server-resolved public tenant, rate limited | businessId in where | Appointment, Customer, PortalSession |
-| `api/public/portal/logout` ⚠️ | customer portal session token | — | — | PortalSession |
-| `api/public/portal/lookup` | customer portal session token | server-resolved public tenant, rate limited | businessId in where | Appointment, BusinessRewardProgram, Customer, PortalSession, RetentionSettings |
-| `api/public/portal/preferences` | customer portal session token | server-resolved public tenant, rate limited | businessId in where | Customer, PortalSession |
-| `api/public/portal/request` | — | server-resolved public tenant, rate limited | businessId in where, businessId on write | Customer, PortalVerificationChallenge |
-| `api/public/portal/verify` | customer portal session token | server-resolved public tenant, rate limited | businessId in where, businessId on write | Customer, PortalSession, PortalVerificationChallenge |
-| `api/public/queue` | — | server-resolved public tenant, rate limited | businessId in where, businessId on write | Barber, Service, WaitlistEntry |
-| `api/public/waitlist/claim` | — | rate limited, retired route returns Gone | businessId in where | Appointment, RetentionSettings, WaitlistEntry |
-| `api/services` | — | server-resolved public tenant, rate limited | businessId in where | Service |
-| `api/test/e2e-booking` | getServerSession | — | businessId in where | Appointment, Barber, Business, Customer, Service |
-| `api/webhooks/stripe` ⚠️ | webhook signature verification | — | — | Payment |
-| `api/webhooks/twilio` | webhook signature verification | — | businessId in where | Business, Customer, SmsConsentLog |
+### Classification
+
+| Category | Routes | Meaning |
+| --- | --- | --- |
+| A business-scoped | 102 | a shop's own rows; the tenant comes from the session |
+| B organization-scoped | 2 | corporate rows with no shop predicate; capability still bounds the locations |
+| C dual | 2 | rows carrying both keys; both boundaries apply |
+| S scoped via service | 21 | hands a server-resolved tenant id to a service; the predicate lives there |
+| D platform-scoped | 28 | touches no tenant model and resolves no tenant; authorized separately |
+| E public | 49 | reachable without signing in; tenant resolved server-side |
+| F auth/webhook | 3 | the caller is a credential, not a session |
+| G retired | 4 | answers Gone |
+| R reviewed exception | 7 | no tenant predicate by design; the reason is recorded in the section below |
+
+| Route | Category | Guards | Public handling | Visible tenant filters | Tenant models touched |
+| --- | --- | --- | --- | --- | --- |
+| `api/appointments` | G retired | — | retired route returns Gone | — | — |
+| `api/appointments/[id]` | G retired | — | retired route returns Gone | — | — |
+| `api/appointments/lookup` | E public | — | rate limited | — | Appointment |
+| `api/auth/[...nextauth]` | F auth/webhook | — | public authentication protocol endpoint | — | — |
+| `api/auth/2fa/required` | E public | — | rate limited | — | User |
+| `api/auth/accept-invitation` | G retired | getServerSession | rate limited, retired route returns Gone | businessId in where, businessId on write | AuditLog, Business, StaffInvitation, User |
+| `api/auth/accept-organization-invitation` | D platform-scoped | requireAuth | — | — | — |
+| `api/auth/change-password` ⚠️ | R reviewed exception | getServerSession | — | — | User |
+| `api/auth/forgot-password` | E public | — | rate limited | businessId on write | AuditLog, User |
+| `api/auth/register` | E public | — | rate limited | — | User |
+| `api/auth/reset-password` | E public | — | rate limited | businessId on write | AuditLog, User |
+| `api/availability` | E public | — | resolveBusinessId, rate limited | businessId in where | Barber |
+| `api/availability/check` | E public | — | resolveBusinessId, rate limited | businessId in where | Appointment, Barber, BlockedTime, Business, Schedule, Service |
+| `api/availability/earliest` | E public | — | resolveBusinessId, rate limited | businessId in where | Business |
+| `api/barbers` | E public | — | server-resolved public tenant, rate limited | businessId in where | Barber |
+| `api/contact` | E public | — | rate limited | — | — |
+| `api/cron/maintenance-report` ⚠️ | E public | CRON_SECRET bearer | health/readiness response only | — | MaintenanceAction |
+| `api/cron/memberships` ⚠️ | R reviewed exception | CRON_SECRET bearer | — | — | Business |
+| `api/cron/organization-invitation-delivery` | D platform-scoped | CRON_SECRET bearer | — | — | — |
+| `api/cron/organization-report-delivery` | D platform-scoped | CRON_SECRET bearer | — | — | — |
+| `api/cron/reminders` | D platform-scoped | CRON_SECRET bearer | — | — | — |
+| `api/cron/review-requests` | D platform-scoped | CRON_SECRET bearer | — | — | — |
+| `api/dashboard/analytics` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/appointments` | E public | resolveOrganizationContext, requireStaff | rate limited | businessId in where, businessId in where object, tenant transaction helper | Appointment, Barber, Business, Customer |
+| `api/dashboard/appointments/[id]` | E public | requireStaff | rate limited | businessId in where | Appointment |
+| `api/dashboard/audit-logs` | A business-scoped | requireBusinessAdmin | — | businessId in where object | AuditLog |
+| `api/dashboard/availability-overrides` | A business-scoped | getServerSession | — | businessId in where, ownership comparison | AvailabilityOverride, Barber |
+| `api/dashboard/barber-mode/history` | A business-scoped | getServerSession | — | businessId in where | Appointment, Business, Customer, RetentionSettings |
+| `api/dashboard/barber-services` | A business-scoped | getServerSession | — | businessId in where | Barber, BarberService, Service |
+| `api/dashboard/barbers` | A business-scoped | getServerSession | — | businessId in where, businessId on write | Barber, Service, User |
+| `api/dashboard/barbers/[id]` | A business-scoped | getServerSession | — | businessId in where, businessId on write | Appointment, AuditLog, Barber, BarberService, MediaAsset, Service, User |
+| `api/dashboard/before-after` | A business-scoped | getServerSession | — | businessId in where, businessId on write | Barber, BeforeAfterPair, MediaAsset, Service |
+| `api/dashboard/before-after/[id]` | A business-scoped | getServerSession | — | businessId in where | Barber, BeforeAfterPair, MediaAsset, Service |
+| `api/dashboard/blocked-times` | A business-scoped | getServerSession | — | businessId in where object, businessId on write | BlockedTime |
+| `api/dashboard/blocked-times/[id]` | A business-scoped | getServerSession | — | businessId in where | BlockedTime |
+| `api/dashboard/booking-questions` | A business-scoped | requireBusinessAdmin | — | businessId in where, businessId on write | BookingQuestion |
+| `api/dashboard/business/deactivate` | A business-scoped | getServerSession | — | businessId in where | Business |
+| `api/dashboard/business/export` | A business-scoped | getServerSession | — | businessId in where | Appointment, Barber, BlockedTime, Business, BusinessClosure, Customer, MediaAsset, Service, WebsiteContent |
+| `api/dashboard/business/reactivate` | A business-scoped | getServerSession | — | businessId in where | Business |
+| `api/dashboard/calendar-feed` | A business-scoped | getServerSession | — | businessId in where, businessId in where object | Appointment, Business |
+| `api/dashboard/cancellation-fill/[appointmentId]` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/cancellations` | A business-scoped | getServerSession | — | businessId in where | CancellationRecord |
+| `api/dashboard/closures` | A business-scoped | getServerSession | — | businessId in where, businessId on write | AuditLog, BusinessClosure |
+| `api/dashboard/closures/[id]` | A business-scoped | getServerSession | — | businessId in where, businessId on write, ownership comparison | AuditLog, BusinessClosure |
+| `api/dashboard/commissions/entries` | A business-scoped | requireOwner | — | businessId in where object | CommissionEntry |
+| `api/dashboard/commissions/entries/[id]` | A business-scoped | requireOwner | — | businessId in where | CommissionEntry |
+| `api/dashboard/commissions/my` | A business-scoped | requireAuth | — | businessId in where | BarberCommissionParticipation, CommissionEntry |
+| `api/dashboard/commissions/participation` ⚠️ | R reviewed exception | requireAuth | — | — | BarberCommissionParticipation |
+| `api/dashboard/commissions/report` | A business-scoped | requireOwner | — | businessId in where | Barber |
+| `api/dashboard/commissions/rules` | A business-scoped | requireOwner | — | businessId in where | Barber, CommissionRule, Service |
+| `api/dashboard/commissions/rules/[id]` | A business-scoped | requireOwner | — | businessId in where | CommissionRule |
+| `api/dashboard/commissions/settings` | A business-scoped | requireOwner | — | businessId in where | CommissionRule, CommissionSettings |
+| `api/dashboard/create-shop` | A business-scoped | requireAuth | — | businessId on write | Business, User |
+| `api/dashboard/customers` | A business-scoped | getServerSession | — | businessId in where object, tenant transaction helper | Customer |
+| `api/dashboard/customers/[id]` | A business-scoped | getServerSession, customer portal session token | — | businessId in where | Appointment, Customer, PortalSession, User |
+| `api/dashboard/customers/[id]/intelligence` | A business-scoped | getServerSession | — | businessId in where | Customer |
+| `api/dashboard/customers/[id]/rebook` | A business-scoped | getServerSession | — | businessId in where, businessId on write | AuditLog, Barber, Customer, Service |
+| `api/dashboard/customers/[id]/tags` | A business-scoped | getServerSession | — | businessId in where, businessId on write | AuditLog, CustomerTagAssignment |
+| `api/dashboard/customers/export` | A business-scoped | getServerSession | — | businessId in where | Customer |
+| `api/dashboard/ecommerce/orders` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/ecommerce/orders/[id]` | A business-scoped | getServerSession | — | businessId in where | Payment, ShopOrder |
+| `api/dashboard/ecommerce/products` | A business-scoped | getServerSession | — | businessId in where, businessId on write | Product |
+| `api/dashboard/ecommerce/settings` | A business-scoped | getServerSession | — | businessId in where | EcommerceSettings |
+| `api/dashboard/factory-launch` ⚠️ | R reviewed exception | requireOwner | — | — | User |
+| `api/dashboard/factory-status` ⚠️ | R reviewed exception | requireOwner | — | — | User |
+| `api/dashboard/faqs` | A business-scoped | requireBusinessAdmin | — | businessId in where, businessId on write | Faq |
+| `api/dashboard/faqs/[id]` | A business-scoped | requireBusinessAdmin | — | businessId in where | Faq |
+| `api/dashboard/features` | A business-scoped | requireOwner | — | businessId in where, businessId on write | AuditLog, Business |
+| `api/dashboard/gift-cards` | D platform-scoped | requireStaff | — | — | — |
+| `api/dashboard/gift-cards/[id]` | D platform-scoped | requireStaff | — | — | — |
+| `api/dashboard/gift-cards/[id]/adjust` | D platform-scoped | requireStaff | — | — | — |
+| `api/dashboard/gift-cards/settings` | A business-scoped | requireStaff | — | businessId in where | GiftCardSettings |
+| `api/dashboard/google-business` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/google-business/callback` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/growth-stage` | S scoped via service | requireOwner | — | — | — |
+| `api/dashboard/growth/analytics` | A business-scoped | requireAuth | — | businessId in where, tenant transaction helper | Appointment, Barber, CommissionEntry, CommissionSettings, Payment, ReferralAttribution, Schedule |
+| `api/dashboard/inventory` | A business-scoped | getServerSession | — | businessId in where object, businessId on write | AuditLog, InventoryItem |
+| `api/dashboard/inventory/[id]` | A business-scoped | getServerSession | — | businessId in where, businessId on write | AuditLog, InventoryItem |
+| `api/dashboard/loyalty/customer` | A business-scoped | getServerSession | — | businessId in where | BusinessRewardProgram, Customer |
+| `api/dashboard/loyalty/program` | A business-scoped | getServerSession | — | businessId in where, businessId on write | AuditLog, BusinessRewardProgram |
+| `api/dashboard/marketing/campaigns` | A business-scoped | getServerSession | — | businessId in where | MarketingCampaign |
+| `api/dashboard/marketing/campaigns/[id]` | A business-scoped | getServerSession | — | businessId in where | MarketingCampaign |
+| `api/dashboard/marketing/campaigns/[id]/send` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/marketing/performance` | A business-scoped | getServerSession | — | businessId in where, tenant transaction helper | Appointment, MarketingCampaign, ReferralAttribution |
+| `api/dashboard/media` | A business-scoped | getServerSession | — | businessId in where, businessId in where object, businessId on write, ownership comparison | Barber, BarberService, MediaAsset, Service |
+| `api/dashboard/media/upload` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/memberships` | A business-scoped | requireBusinessAdmin | — | businessId in where, businessId on write | Customer, Membership, MembershipPlan, Payment |
+| `api/dashboard/memberships/[id]` | A business-scoped | requireBusinessAdmin | — | businessId in where | Membership, MembershipUsage, Payment |
+| `api/dashboard/memberships/[id]/cancel` | D platform-scoped | requireBusinessAdmin | — | — | — |
+| `api/dashboard/memberships/plans` | A business-scoped | requireBusinessAdmin | — | businessId in where, businessId on write | Membership, MembershipPlan |
+| `api/dashboard/memberships/settings` | A business-scoped | requireBusinessAdmin | — | businessId in where | MembershipSettings |
+| `api/dashboard/no-shows` | A business-scoped | getServerSession | — | businessId in where, businessId on write | Appointment, AuditLog, NoShowPolicy |
+| `api/dashboard/notifications` | A business-scoped | requireStaff | — | businessId in where object | NotificationLog |
+| `api/dashboard/onboarding` | E public | requireOwner | public tenant selected by server-verified shop slug | businessId in where | Barber, Business, Service, User |
+| `api/dashboard/onboarding/review` | A business-scoped | requireOwner | — | businessId in where | Barber, Business, Service, User |
+| `api/dashboard/onboarding/services` | A business-scoped | requireOwner | — | businessId in where, businessId on write | Service |
+| `api/dashboard/onboarding/services/[id]` | A business-scoped | requireOwner | — | businessId in where | Service |
+| `api/dashboard/onboarding/team` | E public | requireOwner | public tenant selected by server-verified shop slug | businessId in where, businessId on write | Barber |
+| `api/dashboard/onboarding/team/[id]` | A business-scoped | requireOwner | — | businessId in where | Barber, Schedule |
+| `api/dashboard/openings/candidates` | A business-scoped | getServerSession | — | businessId in where | Customer |
+| `api/dashboard/openings/offer` | A business-scoped | getServerSession | — | businessId in where, businessId on write | Appointment, Barber, Customer, Service, WaitlistEntry |
+| `api/dashboard/organization` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/announcements` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/announcements/[id]/read` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/announcements/unread` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/assignments` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/assignments/[id]` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/branding` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/employee-groups` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/employee-groups/[id]` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/franchises/[businessId]/transfer` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/invitations` | B organization-scoped | requireAuth, resolveOrganizationContext | — | organizationId in where | OrganizationMember, User |
+| `api/dashboard/organization/invitations/[id]` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/locations` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/locations/[id]` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/members/[id]` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/pricing-requests` | C dual | requireAuth, resolveOrganizationContext | — | businessId in where, organizationId in where, businessId on write | OrganizationConfigAudit, OrganizationServicePriceRequest, OrganizationServiceTemplate, User |
+| `api/dashboard/organization/pricing-requests/[id]` | C dual | requireAuth, resolveOrganizationContext | — | businessId in where, organizationId in where | OrganizationConfigAudit, OrganizationServicePriceException, OrganizationServicePriceRequest |
+| `api/dashboard/organization/regions` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/report` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/report/schedule` | B organization-scoped | requireAuth, resolveOrganizationContext | — | organizationId in where, organizationId in where object | OrganizationReportingConfiguration |
+| `api/dashboard/organization/service-templates` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/organization/service-templates/[id]` | S scoped via service | requireAuth, resolveOrganizationContext | — | — | — |
+| `api/dashboard/ownership-transfer` | A business-scoped | getServerSession | — | businessId in where | User |
+| `api/dashboard/payments` | A business-scoped | getServerSession | — | businessId in where object | Payment |
+| `api/dashboard/payments/[id]/receipt` | A business-scoped | getServerSession | — | businessId in where | Payment |
+| `api/dashboard/payments/[id]/refund` | A business-scoped | getServerSession | — | businessId in where | Payment |
+| `api/dashboard/payments/checkout/[appointmentId]` | A business-scoped | getServerSession | — | businessId in where | Appointment |
+| `api/dashboard/payments/fee` | A business-scoped | getServerSession | — | businessId in where | Appointment |
+| `api/dashboard/payments/intent` | A business-scoped | getServerSession | — | businessId in where | Appointment |
+| `api/dashboard/payments/reconciliation` | A business-scoped | getServerSession | — | businessId in where | Appointment, Payment |
+| `api/dashboard/payments/settings` | A business-scoped | getServerSession | — | businessId in where | PaymentSettings |
+| `api/dashboard/payments/summary` | A business-scoped | getServerSession | — | businessId in where | Appointment, Payment |
+| `api/dashboard/payroll/my` | D platform-scoped | requireAuth | — | — | — |
+| `api/dashboard/payroll/reports` | A business-scoped | requireOwner | — | businessId in where | PayrollReport |
+| `api/dashboard/payroll/reports/[id]` | D platform-scoped | requireOwner | — | — | — |
+| `api/dashboard/payroll/reports/[id]/adjustments` | D platform-scoped | requireOwner | — | — | — |
+| `api/dashboard/payroll/reports/[id]/export` | D platform-scoped | requireOwner | — | — | — |
+| `api/dashboard/payroll/reports/[id]/status` | D platform-scoped | requireOwner | — | — | — |
+| `api/dashboard/payroll/settings` | A business-scoped | requireOwner | — | businessId in where | PayrollSettings |
+| `api/dashboard/profile` | A business-scoped | requireAuth | — | businessId in where, ownership comparison | Barber |
+| `api/dashboard/rebooking/send` | A business-scoped | getServerSession | — | businessId on write | AuditLog |
+| `api/dashboard/rebooking/tasks` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/recurring/create` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/recurring/preview` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/referrals` | A business-scoped | requireOwner, requireAuth | — | businessId in where, businessId on write, tenant transaction helper | Appointment, Customer, Payment, ReferralAttribution, ReferralCode, ReferralProgram |
+| `api/dashboard/referrals/customers` | A business-scoped | requireOwner | — | businessId in where | Customer |
+| `api/dashboard/referrals/rewards` | D platform-scoped | getServerSession | — | — | — |
+| `api/dashboard/reliability/approvals/[id]` | A business-scoped | requireOwner | — | businessId in where, businessId on write | AuditLog, MaintenanceAction, MaintenanceActionApproval |
+| `api/dashboard/reliability/proposals` | A business-scoped | requireOwner | — | businessId in where | MaintenanceAction |
+| `api/dashboard/review-requests` | S scoped via service | requireBusinessAdmin | — | — | — |
+| `api/dashboard/review-requests/report` | A business-scoped | requireBusinessAdmin | — | businessId in where | Appointment, ReviewRequest |
+| `api/dashboard/review-requests/settings` | S scoped via service | requireBusinessAdmin | — | — | — |
+| `api/dashboard/reviews` | E public | getServerSession | resolveBusinessId | businessId in where, businessId in where object, businessId on write | Barber, Review |
+| `api/dashboard/schedule` | A business-scoped | getServerSession | — | businessId in where | Barber, Schedule |
+| `api/dashboard/security/2fa` ⚠️ | R reviewed exception | requireBusinessAdmin | — | — | User |
+| `api/dashboard/security/2fa/confirm` | E public | requireBusinessAdmin | rate limited | — | — |
+| `api/dashboard/security/2fa/disable` ⚠️ | E public | requireBusinessAdmin | rate limited | — | User |
+| `api/dashboard/security/2fa/start` ⚠️ | E public | requireBusinessAdmin | rate limited | — | User |
+| `api/dashboard/security/sessions` | E public | requireBusinessAdmin | rate limited | — | — |
+| `api/dashboard/security/sessions/[id]/revoke` | E public | requireBusinessAdmin | rate limited | — | — |
+| `api/dashboard/security/sessions/revoke` ⚠️ | E public | requireBusinessAdmin | rate limited | — | User |
+| `api/dashboard/seo` | A business-scoped | requireBusinessAdmin | — | businessId in where, businessId on write | BusinessSEO |
+| `api/dashboard/services` | A business-scoped | getServerSession | — | businessId in where, businessId on write | Barber, Service |
+| `api/dashboard/services/[id]` | A business-scoped | getServerSession | — | businessId in where | Appointment, BarberService, Service |
+| `api/dashboard/settings` | A business-scoped | requireBusinessAdmin | — | businessId in where | BookingQuestion, Business, BusinessSEO, WebsiteContent |
+| `api/dashboard/settings/reset-shop` | A business-scoped | getServerSession | — | businessId in where, businessId on write | AuditLog, Barber, Faq, MediaAsset, Review, Service |
+| `api/dashboard/staff` | A business-scoped | getServerSession | — | businessId in where, businessId on write | AuditLog, Barber, StaffInvitation, User |
+| `api/dashboard/staff/[id]` | A business-scoped | getServerSession | — | businessId in where, businessId on write, ownership comparison | AuditLog, Barber, User |
+| `api/dashboard/staff/invitations/[id]` | A business-scoped | getServerSession | — | businessId in where, businessId on write | AuditLog, StaffInvitation |
+| `api/dashboard/template-version` | D platform-scoped | requireOwner | — | — | — |
+| `api/dashboard/theme` | A business-scoped | getServerSession | — | businessId in where | Business |
+| `api/dashboard/time-clock/access` | A business-scoped | requireOwner | — | businessId in where | Barber, BarberTimeClockAccess |
+| `api/dashboard/time-clock/break` | D platform-scoped | requireAuth | — | — | — |
+| `api/dashboard/time-clock/clock` | D platform-scoped | requireAuth | — | — | — |
+| `api/dashboard/time-clock/entries` | A business-scoped | requireAuth | — | businessId in where | Business, TimeClockEntry |
+| `api/dashboard/time-clock/entries/[id]` | A business-scoped | requireAuth | — | businessId in where | TimeClockEntry |
+| `api/dashboard/time-clock/export` | A business-scoped | requireAuth | — | businessId in where | Business, TimeClockEntry |
+| `api/dashboard/time-clock/my` | A business-scoped | requireAuth | — | businessId in where | Business, TimeClockBreak, TimeClockEntry |
+| `api/dashboard/time-clock/report` | A business-scoped | requireAuth | — | businessId in where | Business, TimeClockEntry |
+| `api/dashboard/time-clock/settings` | A business-scoped | requireOwner | — | businessId in where | TimeClockSettings |
+| `api/dashboard/time-clock/status` | A business-scoped | requireAuth | — | businessId in where | Business |
+| `api/dashboard/waitlist` | A business-scoped | getServerSession | — | businessId in where, businessId in where object, ownership comparison | Business, WaitlistEntry |
+| `api/dashboard/website-content/publish` | A business-scoped | getServerSession | — | businessId in where | WebsiteContent, WebsiteContentVersion |
+| `api/dashboard/website-content/versions` | A business-scoped | getServerSession | — | businessId in where | WebsiteContentVersion |
+| `api/dashboard/website-content/versions/[id]/restore` | A business-scoped | getServerSession | — | businessId in where | WebsiteContent, WebsiteContentVersion |
+| `api/ecommerce/checkout` | E public | — | public tenant selected by server-verified shop slug | — | Business |
+| `api/ecommerce/order-status` | E public | — | public tenant selected by server-verified shop slug | businessId in where | Business, ShopOrder |
+| `api/ecommerce/products` | E public | — | public tenant selected by server-verified shop slug | — | Business |
+| `api/gift-cards/purchase` | E public | — | server-resolved public tenant | — | — |
+| `api/gift-cards/status` | E public | — | server-resolved public tenant | — | — |
+| `api/health` | E public | — | health/readiness response only | — | Business |
+| `api/health/ready` | E public | — | health/readiness response only | — | — |
+| `api/platform/businesses` | E public | requirePlatformOwner | public tenant selected by server-verified shop slug | businessId in where | Business, User |
+| `api/portal/appointments` | E public | getServerSession | server-resolved public tenant | businessId in where | Appointment |
+| `api/portal/appointments/[id]` | E public | getServerSession | server-resolved public tenant, rate limited | businessId in where, businessId on write | Appointment, AuditLog, RescheduleHistory |
+| `api/portal/me` | E public | getServerSession | server-resolved public tenant | — | — |
+| `api/portal/referrals` | E public | getServerSession | server-resolved public tenant | businessId in where, businessId on write | Appointment, ReferralAttribution, ReferralCode, ReferralProgram |
+| `api/public/appointments` | E public | getServerSession | resolveBusinessId, rate limited | businessId in where | Appointment, Barber, Business, RetentionSettings |
+| `api/public/appointments/[token]` | E public | — | rate limited | — | Appointment |
+| `api/public/appointments/[token]/calendar` | E public | — | rate limited | — | Appointment |
+| `api/public/appointments/[token]/cancel` | E public | — | rate limited | businessId in where | Appointment, Business |
+| `api/public/appointments/[token]/reschedule` | E public | — | rate limited | businessId on write | Appointment, RescheduleHistory |
+| `api/public/booking-questions` | E public | — | server-resolved public tenant | businessId in where | BookingQuestion |
+| `api/public/policies` | E public | — | server-resolved public tenant | — | — |
+| `api/public/portal/data-export` | E public | customer portal session token | server-resolved public tenant | businessId in where | Appointment, Customer, PortalSession |
+| `api/public/portal/delete-account` | E public | customer portal session token | server-resolved public tenant, rate limited | businessId in where | Appointment, Customer, PortalSession |
+| `api/public/portal/logout` ⚠️ | R reviewed exception | customer portal session token | — | — | PortalSession |
+| `api/public/portal/lookup` | E public | customer portal session token | server-resolved public tenant, rate limited | businessId in where | Appointment, BusinessRewardProgram, Customer, PortalSession, RetentionSettings |
+| `api/public/portal/preferences` | E public | customer portal session token | server-resolved public tenant, rate limited | businessId in where | Customer, PortalSession |
+| `api/public/portal/request` | E public | — | server-resolved public tenant, rate limited | businessId in where, businessId on write | Customer, PortalVerificationChallenge |
+| `api/public/portal/verify` | E public | customer portal session token | server-resolved public tenant, rate limited | businessId in where, businessId on write | Customer, PortalSession, PortalVerificationChallenge |
+| `api/public/queue` | E public | — | server-resolved public tenant, rate limited | businessId in where, businessId on write | Barber, Service, WaitlistEntry |
+| `api/public/waitlist/claim` | G retired | — | rate limited, retired route returns Gone | businessId in where | Appointment, RetentionSettings, WaitlistEntry |
+| `api/services` | E public | — | server-resolved public tenant, rate limited | businessId in where | Service |
+| `api/test/e2e-booking` | A business-scoped | getServerSession | — | businessId in where | Appointment, Barber, Business, Customer, Service |
+| `api/webhooks/stripe` ⚠️ | F auth/webhook | webhook signature verification | — | — | Payment |
+| `api/webhooks/twilio` | F auth/webhook | webhook signature verification | — | businessId in where | Business, Customer, SmsConsentLog |
 
 ## Public by design
 

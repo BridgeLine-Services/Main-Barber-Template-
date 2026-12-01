@@ -94,6 +94,7 @@ interface RouteInfo {
   publicEvidence: string[]
   tenantFilters: string[]
   modelsTouched: string[]
+  category: string
   verdict: 'guarded-and-scoped' | 'guarded-no-visible-filter' | 'public-with-evidence' | 'no-visible-guard'
 }
 
@@ -176,6 +177,51 @@ const REVIEWED_NO_FILTER: Record<string, string> = {
   'api/webhooks/stripe': 'webhook: signature verified; the ledger row is found by provider reference, never by a client-supplied id',
 }
 
+/**
+ * The brief asks for a classification of every route, because "tenant-scoped" is not one thing:
+ * a shop-scoped read, a corporate aggregate, a platform screen and a public booking endpoint
+ * have different correct answers, and forcing them all into a business transaction would break
+ * the ones that legitimately span shops.
+ *
+ *   A business-scoped            a shop's own rows
+ *   B organization-scoped        corporate rows, no shop predicate
+ *   C dual                       rows carrying both keys
+ *   S scoped via service         the route resolves the tenant and the query lives in a service
+ *   D platform-scoped            no tenant model and no tenant resolution
+ *   E public                     reachable without signing in, tenant resolved server-side
+ *   F authentication / webhook   the caller is a credential, not a session
+ *   G retired                    answers Gone
+ *   UNREVIEWED                   touches tenant data with no visible predicate and no recorded
+ *                                reason; this is the only category that is a question, not an answer
+ */
+function classifyRoute(input: {
+  path: string
+  body: string
+  publicEvidence: string[]
+  guards: string[]
+  tenantModels: string[]
+  tenantFilters: string[]
+}): string {
+  const { path, body, publicEvidence, guards, tenantModels, tenantFilters } = input
+  if (/status:\s*410/.test(body)) return 'G retired'
+  const webhook = guards.some((g) => g === 'webhook signature verification')
+  const authProtocol = publicEvidence.includes('public authentication protocol endpoint')
+  if (webhook || authProtocol) return 'F auth/webhook'
+  if (publicEvidence.length > 0) return 'E public'
+  if (tenantModels.length === 0) {
+    // The route may still be tenant-scoped, with the predicate inside the service it calls.
+    // Saying "platform-scoped" for those would be a wrong answer presented as a finding.
+    const handsTenantToService = /resolveOrganizationContext\(|getBusinessIdForUser\(|getCurrentBusinessId\(|resolveOwnerBusinessId\(/.test(body)
+    return handsTenantToService ? 'S scoped via service' : 'D platform-scoped'
+  }
+  const hasBusiness = tenantFilters.some((f) => f.startsWith('businessId'))
+  const hasOrganization = tenantFilters.some((f) => f.startsWith('organizationId'))
+  if (hasBusiness && hasOrganization) return 'C dual'
+  if (hasOrganization) return 'B organization-scoped'
+  if (hasBusiness) return 'A business-scoped'
+  return REVIEWED_NO_FILTER[path] ? 'R reviewed exception' : 'UNREVIEWED'
+}
+
 function readRoutes(models: ModelInfo[]): RouteInfo[] {
   const files = walk(API_DIR)
   const modelNames = models.map((m) => m.name)
@@ -201,6 +247,7 @@ function readRoutes(models: ModelInfo[]): RouteInfo[] {
         publicEvidence,
         tenantFilters,
         modelsTouched: tenantModels,
+        category: classifyRoute({ path: relative(resolve(ROOT, 'src/app'), file).replace(/\/route\.ts$/, '').replace(/\\/g, '/'), body, publicEvidence, guards, tenantModels, tenantFilters }),
         verdict,
       }
     })
@@ -244,12 +291,35 @@ function render(models: ModelInfo[], routes: RouteInfo[], tenantHelperFiles: str
   lines.push(`Count: **${routes.length}**. Guarded and visibly scoped: **${routes.filter((r) => r.verdict === 'guarded-and-scoped').length}**.`)
   lines.push(`Guarded with no visible tenant filter: **${unfiltered.length}**. Public by design with tenant resolution or rate limiting: **${publicRoutes.length}**. No guard and no public-handling evidence: **${unguarded.length}**.`)
   lines.push('')
-  lines.push('| Route | Guards | Public handling | Visible tenant filters | Tenant models touched |')
-  lines.push('| --- | --- | --- | --- | --- |')
+  const CATEGORY_ORDER = ['A business-scoped', 'B organization-scoped', 'C dual', 'S scoped via service', 'D platform-scoped', 'E public', 'F auth/webhook', 'G retired', 'R reviewed exception', 'UNREVIEWED']
+  lines.push('### Classification')
+  lines.push('')
+  lines.push('| Category | Routes | Meaning |')
+  lines.push('| --- | --- | --- |')
+  const CATEGORY_MEANING: Record<string, string> = {
+    'A business-scoped': "a shop's own rows; the tenant comes from the session",
+    'B organization-scoped': 'corporate rows with no shop predicate; capability still bounds the locations',
+    'C dual': 'rows carrying both keys; both boundaries apply',
+    'S scoped via service': 'hands a server-resolved tenant id to a service; the predicate lives there',
+    'D platform-scoped': 'touches no tenant model and resolves no tenant; authorized separately',
+    'E public': 'reachable without signing in; tenant resolved server-side',
+    'F auth/webhook': 'the caller is a credential, not a session',
+    'G retired': 'answers Gone',
+    'R reviewed exception': 'no tenant predicate by design; the reason is recorded in the section below',
+    UNREVIEWED: 'touches tenant data with no visible predicate and no recorded reason',
+  }
+  for (const category of CATEGORY_ORDER) {
+    const count = routes.filter((r) => r.category === category).length
+    if (count === 0) continue
+    lines.push(`| ${category} | ${count} | ${CATEGORY_MEANING[category]} |`)
+  }
+  lines.push('')
+  lines.push('| Route | Category | Guards | Public handling | Visible tenant filters | Tenant models touched |')
+  lines.push('| --- | --- | --- | --- | --- | --- |')
   for (const r of routes) {
     const flag = r.verdict === 'no-visible-guard' ? ' ⚠️' : r.verdict === 'guarded-no-visible-filter' ? ' ⚠️' : ''
     lines.push(
-      `| \`${r.path}\`${flag} | ${r.guards.join(', ') || '—'} | ${r.publicEvidence.join(', ') || '—'} | ${r.tenantFilters.join(', ') || '—'} | ${r.modelsTouched.join(', ') || '—'} |`
+      `| \`${r.path}\`${flag} | ${r.category} | ${r.guards.join(', ') || '—'} | ${r.publicEvidence.join(', ') || '—'} | ${r.tenantFilters.join(', ') || '—'} | ${r.modelsTouched.join(', ') || '—'} |`
     )
   }
   lines.push('')
