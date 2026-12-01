@@ -167,6 +167,8 @@
     "test:website-versions": "npx tsx tests/website-versions.test.ts",
     "test:theme-contrast": "npx tsx tests/theme-contrast.test.ts",
     "test:tenant-scoping-guard": "npx tsx tests/tenant-scoping-guard.test.ts",
+    "tenant:inventory": "npx tsx scripts/tenant-inventory.ts",
+    "tenant:inventory:check": "npx tsx scripts/tenant-inventory.ts --check",
     "test:website-navigation": "npx tsx tests/website-navigation.test.ts",
     "typecheck:strict": "tsc -p tsconfig.strict.json --noEmit",
     "test:referral-rewards": "npx tsx tests/referral-rewards.test.ts",

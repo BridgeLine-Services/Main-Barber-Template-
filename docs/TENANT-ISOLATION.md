@@ -31,6 +31,32 @@ intentionally token-scoped: the random `customerAccessToken` / portal
 verification secret IS the authorization. These tokens are long
 cryptographic secrets scoped to a single appointment or customer.
 
+## Route-by-route review (generated)
+
+`npm run tenant:inventory` reads `prisma/schema.prisma` and every `route.ts` under
+`src/app/api` and writes `docs/TENANT-INVENTORY.md`. The current reading of `main`:
+
+| Measure | Count |
+| --- | --- |
+| API routes scanned | 218 |
+| Models carrying a tenant column | 89 of 94 |
+| Guarded and visibly scoped | 176 |
+| Public by design, with server-side tenant resolution or rate limiting | 30 |
+| Guarded with no visible tenant predicate, reviewed and cleared | 12 |
+| No guard and no public-handling evidence | 0 |
+
+The 12 cleared routes are listed in `docs/TENANT-INVENTORY.md` with the reason each is
+correct: they act on the signed-in account, on a token the caller already presented, on a
+cron sweep that scopes each shop itself, or on a signature-verified webhook. The reasons live
+in `REVIEWED_NO_FILTER` in `scripts/tenant-inventory.ts`, and `npm run tenant:inventory:check`
+fails when a guarded route touches tenant data with no visible predicate and no recorded
+reason, so a new route cannot slip past review silently.
+
+A visible predicate is evidence, not proof. A route can mention `businessId` and still build
+the wrong filter. Behavioural coverage for the high-risk paths lives in
+`tests/cross-tenant-matrix.test.ts`, `tests/tenant-isolation.test.ts`,
+`tests/organization-isolation.test.ts` and the per-route suites.
+
 ## Platform owner role
 
 `PLATFORM_OWNER` accounts are business-independent and administer

@@ -125,6 +125,57 @@ const PUBLIC_EVIDENCE: Array<[RegExp, string]> = [
   [/status:\s*410/, 'retired route returns Gone'],
 ]
 
+/**
+ * Evidence that a route actually constrains a query to a tenant.
+ *
+ * The first version of this check looked only for `businessId:` with a colon, so a route that
+ * wrote the shorthand `where: { id, businessId }` — which is how most of them do it — was
+ * reported as having no tenant filter. That produced 73 false alarms and buried the routes that
+ * genuinely need a reader. These patterns cover the forms the codebase actually uses: a tenant
+ * key inside a where clause, a tenant key on a write, an ownership comparison, and the
+ * transaction helpers. A match is evidence to review, never proof.
+ */
+const TENANT_FILTER_EVIDENCE: Array<[RegExp, string]> = [
+  [/where:\s*\{[^}]*\bbusinessId\b/, 'businessId in where'],
+  [/where:\s*\{[^}]*\borganizationId\b/, 'organizationId in where'],
+  // A route that builds `const where: Prisma.XWhereInput = { businessId }` and then passes the
+  // object to the query is scoped, but the tenant key is one line away from the call.
+  [/\bwhere\w*\s*(?::\s*[\w.<>, \[\]]+)?\s*=\s*\{[^}]*\bbusinessId\b/, 'businessId in where object'],
+  [/\bwhere\w*\s*(?::\s*[\w.<>, \[\]]+)?\s*=\s*\{[^}]*\borganizationId\b/, 'organizationId in where object'],
+  [/data:\s*\{[^}]*\bbusinessId\b/, 'businessId on write'],
+  [/\w+\.businessId\s*[!=]==?\s*\w+|\bbusinessId\s*[!=]==?\s*\w+\.businessId/, 'ownership comparison'],
+  [/withTenant\s*\(|withTenantScope\s*\(|withOrganization\s*\(|withTenantAndOrganization\s*\(/, 'tenant transaction helper'],
+]
+
+function detectTenantFilters(body: string): string[] {
+  return TENANT_FILTER_EVIDENCE.filter(([re]) => re.test(body)).map(([, label]) => label)
+}
+
+/**
+ * Routes a person has read and cleared.
+ *
+ * These touch a tenant-scoped model without a tenant predicate in the query, and that is
+ * correct for each of them: they act on the signed-in account, on a token the caller already
+ * presented, on a cron sweep that scopes each shop itself, or on a signature-verified webhook.
+ * Writing the reason next to the path is the point: a new route cannot join this list without
+ * somebody saying why, and `--check` fails while a flagged route is missing from it.
+ */
+const REVIEWED_NO_FILTER: Record<string, string> = {
+  'api/auth/change-password': 'self-service: reads and updates only the signed-in account, selected by session id',
+  'api/cron/maintenance-report': 'cron: platform maintenance counters behind CRON_SECRET; returns no shop rows',
+  'api/cron/memberships': 'cron: enumerates shops, then processes each inside its own business scope',
+  'api/dashboard/commissions/participation': 'self-service: a barber reads and writes only their own participation row (barberId from session)',
+  'api/dashboard/factory-launch': 'self-service: resolves the business from the signed-in account before acting',
+  'api/dashboard/factory-status': 'self-service: resolves the business from the signed-in account before reading',
+  'api/dashboard/payments': 'scoped: the where clause starts as { businessId } and barbers are narrowed to their own rows',
+  'api/dashboard/security/2fa': 'self-service: reads only the signed-in account',
+  'api/dashboard/security/2fa/disable': 'self-service: disables second factor for the signed-in account only',
+  'api/dashboard/security/2fa/start': 'self-service: starts enrolment for the signed-in account only',
+  'api/dashboard/security/sessions/revoke': 'self-service: revokes sessions belonging to the signed-in account',
+  'api/public/portal/logout': 'public: revokes the session named by the token hash the caller presented, nothing else',
+  'api/webhooks/stripe': 'webhook: signature verified; the ledger row is found by provider reference, never by a client-supplied id',
+}
+
 function readRoutes(models: ModelInfo[]): RouteInfo[] {
   const files = walk(API_DIR)
   const modelNames = models.map((m) => m.name)
@@ -133,11 +184,7 @@ function readRoutes(models: ModelInfo[]): RouteInfo[] {
       const body = readFileSync(file, 'utf8')
       const guards = GUARD_PATTERNS.filter(([re]) => re.test(body)).map(([, label]) => label)
       const publicEvidence = PUBLIC_EVIDENCE.filter(([re]) => re.test(body)).map(([, label]) => label)
-      const tenantFilters = [
-        /\bbusinessId\s*:/.test(body) ? 'businessId' : null,
-        /\borganizationId\s*:/.test(body) ? 'organizationId' : null,
-        /withTenant\s*\(/.test(body) ? 'withTenant transaction' : null,
-      ].filter((v): v is string => v !== null)
+      const tenantFilters = detectTenantFilters(body)
       const modelsTouched = modelNames.filter((m) => new RegExp(`(?:prisma|tx)\\.${m[0].toLowerCase()}${m.slice(1)}\\b`).test(body))
       const tenantModels = modelsTouched.filter((m) => models.find((x) => x.name === m)?.tenantColumn)
       const verdict: RouteInfo['verdict'] =
@@ -225,13 +272,25 @@ function render(models: ModelInfo[], routes: RouteInfo[], tenantHelperFiles: str
     lines.push('')
   }
   if (unfiltered.length > 0) {
+    const unreviewed = unfiltered.filter((r) => !REVIEWED_NO_FILTER[r.path])
     lines.push('## Guarded routes with no visible tenant filter')
     lines.push('')
-    lines.push('These may be legitimate: an organization-wide aggregate, a platform-owner screen, or a route')
-    lines.push('that scopes through a helper. Each one needs a reader to confirm which.')
-    lines.push('')
-    for (const r of unfiltered) lines.push(`- \`${r.path}\` — guards: ${r.guards.join(', ')}; touches ${r.modelsTouched.join(', ')}.`)
-    lines.push('')
+    if (unreviewed.length > 0) {
+      lines.push('**Not yet reviewed.** Read each one and either fix it or record why it is correct in')
+      lines.push('`REVIEWED_NO_FILTER` in `scripts/tenant-inventory.ts`.')
+      lines.push('')
+      for (const r of unreviewed) lines.push(`- \`${r.path}\` — guards: ${r.guards.join(', ')}; touches ${r.modelsTouched.join(', ')}.`)
+      lines.push('')
+    }
+    const reviewedHere = unfiltered.filter((r) => REVIEWED_NO_FILTER[r.path])
+    if (reviewedHere.length > 0) {
+      lines.push('**Reviewed and cleared.** Each was read in full: the query has no tenant predicate because it')
+      lines.push('acts on the signed-in account, on a presented token, on a cron sweep that scopes each shop')
+      lines.push('itself, or on a signature-verified webhook.')
+      lines.push('')
+      for (const r of reviewedHere) lines.push(`- \`${r.path}\` — ${REVIEWED_NO_FILTER[r.path]}.`)
+      lines.push('')
+    }
   }
   lines.push('## Row-Level Security')
   lines.push('')
@@ -268,11 +327,16 @@ function main() {
 
   if (process.argv.includes('--check')) {
     const unguarded = routes.filter((r) => r.verdict === 'no-visible-guard')
+    const unreviewed = routes.filter((r) => r.verdict === 'guarded-no-visible-filter' && !REVIEWED_NO_FILTER[r.path])
     if (unguarded.length > 0) {
       console.error('\nRoutes with no visible guard:')
       for (const r of unguarded) console.error('  - ' + r.path)
-      process.exit(1)
     }
+    if (unreviewed.length > 0) {
+      console.error('\nGuarded routes with no visible tenant filter that nobody has reviewed:')
+      for (const r of unreviewed) console.error('  - ' + r.path)
+    }
+    if (unguarded.length > 0 || unreviewed.length > 0) process.exit(1)
   }
 }
 
