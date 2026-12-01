@@ -4,6 +4,22 @@ Earlier acceptance pages disagree with each other and with the source. This page
 current record. It states what was verified, where, and what is still blocking, and it
 does not treat "the code exists" as "the feature works".
 
+## Current repository-only evidence addendum
+
+This addendum records a source/configuration review, not a deployment acceptance run. No database migration, RLS SQL, backup, restore, or live alert was executed during this pass. GitHub Actions secret values, whether scheduled workflows are enabled, actual run history, and webhook recipients were not inspected.
+
+| Capability | Implemented in repository | Configured / scheduled | Executed / verified here |
+| --- | --- | --- | --- |
+| Database and media backup | Off-site dump/encrypt/read-back/restore workflow; separate media copy/restore-check workflow | Daily schedules are present in workflow YAML. Actual GitHub workflow enablement and required secrets are unknown | No live workflow run or production backup proof inspected |
+| Retention and restore | Archive/retention code and quarterly scratch restore rehearsal | Monthly and quarterly schedules are present in workflow YAML. Credential and job enablement status are unknown | No live retention run or staging restore evidence inspected |
+| Alerts | Webhook implementation, critical retry, dedupe and a real-request acceptance command | Alert webhook URLs and the actual receiving team/person are not verifiable from source | No request sent; no delivery receipt or human acknowledgement |
+| Maintenance reporting | `GET /api/cron/maintenance-report`, authenticated with `CRON_SECRET`, persists snapshots | Daily Vercel cron entry exists in `vercel.json`; deployed schedule status is unknown | No deployed invocation or current snapshot inspected |
+| Owner explanation | Reliability dashboard differentiates failed and unavailable checks and explains impact/action | Available in application source | UI contract tests are synthetic; live owner review not performed |
+
+A schedule in source means **scheduled in code**, not enabled in the provider. Unit tests and CI scratch restores do not establish production configuration, a real delivery, or a production restore. Production readiness remains unproven until staging and deployment evidence is collected.
+
+The new business-expense migration is present in the feature branch and has not been applied. This preview session also could not render the owner UI because `NEXTAUTH_SECRET` is missing; no environment values were added at the user's direction. Until the migration is applied through the owner's approved deployment process and an appropriate preview environment is configured, database-backed expense behavior and authenticated UI remain unverified.
+
 ## 1. First-owner registration
 
 **Cause.** `src/app/api/auth/register/route.ts` called `checkRateLimit()` and then

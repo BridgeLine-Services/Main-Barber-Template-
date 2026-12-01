@@ -67,7 +67,8 @@ ALTER ROLE barber_app NOSUPERUSER;
 --   StaffInvitation, MembershipSettings, MembershipPlan, Membership,
 --   MembershipUsage, EcommerceSettings, Product, ShopOrder,
 --   ReviewRequestSettings, ReviewRequest, SmsConsentLog
---   ReferralReward, ReferralRewardEvent, WebsiteContentVersion
+--   ReferralReward, ReferralRewardEvent, WebsiteContentVersion,
+--   BusinessExpense, BusinessExpenseSettings
 -- Indirectly scoped — RESOLVED by migration 20260927153000, which
 --   denormalizes businessId (trigger-maintained) onto BarberService,
 --   BarberRewardProgram and AppointmentIntakeResponse.
@@ -140,7 +141,9 @@ DECLARE
     -- the immutable events behind it. Added after the enforcement test caught both.
     'ReferralReward','ReferralRewardEvent',
     -- Website content history (businessId direct): every saved version of a shop's page.
-    'WebsiteContentVersion'
+    'WebsiteContentVersion',
+    -- Financial operating expenses and their explicit completeness settings.
+    'BusinessExpense','BusinessExpenseSettings'
   ];
   tbl TEXT;
 BEGIN

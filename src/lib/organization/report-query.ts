@@ -10,6 +10,7 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import { confirmedExpenseTotal } from '@/lib/expenses'
 import { weeklyOpenMinutes, type ScheduleRow } from '@/lib/analytics/utilisation'
 import type { LocationRollup } from './reporting'
 
@@ -72,6 +73,16 @@ export async function loadLocationRollup(location: LocationRef, range: ReportRan
     ? Math.round(commissionRows.reduce((sum, c) => sum + c.commissionAmount + c.adjustment + c.refundAdjustment, 0) * 100)
     : null
 
+  const [expenseSettings, expenseRows] = await Promise.all([
+    safely(() => prisma.businessExpenseSettings.findUnique({ where: { businessId }, select: { enabled: true, completeThrough: true } })),
+    safely(() => prisma.businessExpense.findMany({
+      where: { businessId, archivedAt: null, expenseDate: window },
+      select: { amountMinor: true, currency: true },
+    })),
+  ])
+  const rangeEndDay = new Date(Date.UTC(range.end.getUTCFullYear(), range.end.getUTCMonth(), range.end.getUTCDate()))
+  const recordedExpensesCents = confirmedExpenseTotal(expenseSettings, expenseRows, rangeEndDay)
+
   const newCustomers = await safely(() => prisma.customer.count({ where: { businessId, createdAt: window } }))
   const returningRows = await safely(() =>
     prisma.appointment.findMany({
@@ -119,8 +130,9 @@ export async function loadLocationRollup(location: LocationRef, range: ReportRan
     refundsCents,
     netRevenueCents,
     commissionsCents,
-    // No expense ledger exists in this template, so this is unknown rather than zero.
-    recordedExpensesCents: null,
+    // Only an owner-certified complete period, in USD, can be reported as an amount.
+    // Missing coverage or mixed currencies stays unknown rather than appearing as zero.
+    recordedExpensesCents,
     appointments,
     completed,
     cancelled,

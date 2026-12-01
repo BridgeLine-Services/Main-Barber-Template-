@@ -44,6 +44,7 @@ import {
   ArrowLeftRight,
   BadgePercent,
   Wallet,
+  Receipt,
   Building2,
   Eye,
   LayoutGrid,
@@ -219,6 +220,7 @@ export function Sidebar({
             { name: 'Time Clock', href: '/dashboard/time-clock', icon: Clock },
             { name: 'Commissions', href: '/dashboard/commissions', icon: BadgePercent },
             { name: 'Payroll', href: '/dashboard/payroll', icon: Wallet },
+            { name: 'Expenses', href: '/dashboard/expenses', icon: Receipt },
           ],
         },
         {

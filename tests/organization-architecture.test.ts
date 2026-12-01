@@ -108,6 +108,7 @@ ok('the report labels gross and refunds separately', Boolean(REPORT_LABELS.gross
 ok('the report labels commissions as not yours to keep', /not yours to keep/i.test(REPORT_LABELS.commissionsCents))
 ok('the report labels utilisation as an estimate', /estimate/i.test(REPORT_LABELS.utilisationPercent))
 ok('the report explains why there is no profit figure', report.notes.some((n) => /no profit figure/i.test(n)))
+ok('incomplete expense coverage explicitly blocks a reliable profit calculation', report.notes.includes('Expenses have not been fully recorded. Profit cannot be calculated reliably.'))
 
 const withUnknown = buildOrganizationReport('o1', [base, { ...second, netRevenueCents: null }], { generatedAt: '2026-11-20T00:00:00.000Z', rangeLabel: 'the last 30 days' })
 ok('an unreadable location makes the total unknown, not smaller', withUnknown.totals.netRevenueCents === null)

@@ -393,8 +393,50 @@ const SUPPORT_LABEL: Record<string, string> = {
   unknown: 'Could not check this information.',
 }
 
+function reliabilityImpact(section: ReliabilitySection) {
+  switch (section.id) {
+    case 'health':
+      return {
+        website: section.state === 'unable-to-verify' ? 'We could not check the site just now.' : 'A check found a problem that may affect the site.',
+        bookings: section.state === 'unable-to-verify' ? 'We cannot confirm booking availability.' : 'Bookings may be affected; review the failed checks below.',
+        specialist: 'Ask your operator to review the failed checks; nothing is repaired automatically.',
+      }
+    case 'security':
+      return {
+        website: section.state === 'unable-to-verify' ? 'The scan did not report back.' : 'A software weakness was reported; this is not evidence of a break-in.',
+        bookings: 'No booking outage is established by this scan.',
+        specialist: 'A technical security review is needed before changing software.',
+      }
+    case 'software':
+      return {
+        website: section.state === 'unable-to-verify' ? 'The version check did not run.' : 'An update may be available; it has not been applied.',
+        bookings: 'No immediate booking impact is established by this version check.',
+        specialist: 'Ask your operator to review compatibility and the required tests before an update.',
+      }
+    case 'backups':
+      return {
+        website: 'The website can keep running; this check is about recovery if records are lost.',
+        bookings: 'Bookings are not stopped by this backup status.',
+        specialist: 'Ask the operator to verify storage and restore evidence; a stale or missing copy needs technical attention.',
+      }
+    case 'maintenance':
+      return {
+        website: 'Proposed work has not been applied automatically.',
+        bookings: 'Existing booking behavior is unchanged while approval is pending.',
+        specialist: 'The operator should explain the repair and its risks before approval.',
+      }
+    case 'cost':
+      return {
+        website: 'This is an estimate policy, not a health check.',
+        bookings: 'This section does not change booking availability.',
+        specialist: 'Approve specialist work only after reviewing its written estimate.',
+      }
+  }
+}
+
 function SectionCard({ section }: { section: ReliabilitySection }) {
   const tone = TONE[section.state]
+  const impact = reliabilityImpact(section)
   const label = section.state === 'action-required' && ['health', 'backups'].includes(section.id)
     ? 'SPECIALIST REQUIRED'
     : section.id === 'security' && section.state === 'needs-attention'
@@ -412,7 +454,12 @@ function SectionCard({ section }: { section: ReliabilitySection }) {
       </div>
       <p className="mt-2 text-sm font-medium text-foreground">{section.headline}</p>
       <p className="mt-1 text-sm text-muted-foreground">{section.detail}</p>
-      {section.action && <p className="mt-2 text-xs text-muted-foreground">{section.action}</p>}
+      {section.state !== 'healthy' && <dl className="mt-3 grid gap-1 text-xs text-muted-foreground">
+        <div><dt className="inline font-medium text-foreground">Website effect: </dt><dd className="inline">{impact.website}</dd></div>
+        <div><dt className="inline font-medium text-foreground">Bookings: </dt><dd className="inline">{impact.bookings}</dd></div>
+        <div><dt className="inline font-medium text-foreground">Specialist help: </dt><dd className="inline">{impact.specialist}</dd></div>
+      </dl>}
+      {section.action && <p className="mt-2 text-xs text-muted-foreground">What to do: {section.action}</p>}
     </section>
   )
 }

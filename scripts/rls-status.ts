@@ -46,6 +46,7 @@ const TENANT_TABLES = [
   // referral rewards + website content history: direct businessId, added after the
   // enforcement test caught them missing from the SQL protection list
   'ReferralReward','ReferralRewardEvent','WebsiteContentVersion',
+  'BusinessExpense','BusinessExpenseSettings',
   // indirect rows whose tenant is inherited from a protected parent
   'OrderItem','TwoFactorRecoveryCode','MaintenanceActionApproval',
   // tenant roots and indirect schedule rows

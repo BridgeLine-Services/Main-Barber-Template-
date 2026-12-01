@@ -87,7 +87,7 @@ const TOTAL_KEYS: TotalKey[] = [
 ]
 
 /** Figures that are genuinely not recorded in this template, so their absence is not a failed read. */
-const NOT_RECORDED: TotalKey[] = ['recordedExpensesCents', 'membershipRevenueCents']
+const NOT_RECORDED: TotalKey[] = ['membershipRevenueCents']
 
 function sumOrNull(rows: LocationRollup[], key: TotalKey): number | null {
   let total = 0
@@ -134,7 +134,10 @@ export function buildOrganizationReport(
     notes.push(`Some figures could not be read at ${unverifiedLocations.join(', ')}, so the matching totals are shown as unknown rather than as zero.`)
   }
   notes.push('Utilisation is an estimate: it compares booked minutes with the hours a location is open.')
-  notes.push('No profit figure is shown. Expenses are only known where a location records them, so a profit number would be a guess.')
+  if (locations.some((location) => location.recordedExpensesCents === null)) {
+    notes.push('Expenses have not been fully recorded. Profit cannot be calculated reliably.')
+  }
+  notes.push('No profit figure is shown. Recorded expenses are kept separate from commissions, wages, refunds and payment fees; partial or mixed-currency data is never presented as profit.')
 
   return {
     organizationId,
