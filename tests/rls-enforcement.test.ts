@@ -150,13 +150,40 @@ function psqlApp(sql: string): string {
   }).trim()
 }
 
-/** Test the no-login support group under an administrative session, never through barber_app. */
+/**
+ * psql prints the command tag of every non-SELECT statement it runs. With
+ * `-c "SET ROLE barber_platform; SELECT ..."` the tag for the SET ROLE is the word
+ * "SET" on its own line, and reading that line as if it were the query's first
+ * column turned a working platform check into "SET\nbarber_platform:2" and a
+ * failure. The tag is stripped here so the value returned is only what the query
+ * returned; every other line is left exactly as psql printed it.
+ */
+const PSQL_COMMAND_TAGS = /^(BEGIN|SET|RESET|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|START TRANSACTION)$/
+
+function dataLines(output: string): string {
+  return output
+    .split('\n')
+    .filter((line) => !PSQL_COMMAND_TAGS.test(line.trim()))
+    .join('\n')
+    .trim()
+}
+
+/**
+ * Test the no-login support group under an administrative session, never through
+ * barber_app. The platform role is a NOLOGIN group, so the only way to exercise it
+ * is for a session that is already allowed to assume it to do so: the disposable
+ * administrator of the scratch database (a superuser in CI, which is why
+ * `SET ROLE` succeeds) or a login that has been granted membership in production.
+ * `barber_app` is never that login.
+ */
 function psqlPlatform(sql: string): string {
-  return execFileSync('psql', [adminUrl(activeScratch), '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-F', '\t', '-c', `SET ROLE barber_platform; ${sql}`], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: adminEnv(),
-  }).trim()
+  return dataLines(
+    execFileSync('psql', [adminUrl(activeScratch), '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-F', '\t', '-c', `SET ROLE barber_platform; ${sql}`], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: adminEnv(),
+    }),
+  )
 }
 
 function psqlFile(url: string, file: string): string {
@@ -723,6 +750,24 @@ function main() {
     assert(ddlError !== '', `${APP_USER} cannot create tables`)
 
     console.log('\n10. Platform access requires the separate support role; the runtime cannot grant it to itself')
+    // barber_platform is a NOLOGIN group, so the only session that can exercise it is
+    // one already allowed to assume it. Here that is the disposable administrator of
+    // the scratch database, which is a superuser in CI. Nothing is granted to
+    // barber_app and no production permission is touched: this check only proves the
+    // role can be assumed at all before the visibility assertion reads its rows.
+    const administratorMayAssume = psql(
+      adminUrl(scratch),
+      `SELECT (r.rolsuper OR pg_has_role(current_user, 'barber_platform', 'member'))::text FROM pg_roles r WHERE r.rolname = current_user`,
+    )
+    assert(administratorMayAssume === 'true',
+      `the disposable administrator may assume the platform support role for this check (got "${administratorMayAssume}")`)
+
+    const platformIsNologin = psql(adminUrl(scratch), `SELECT rolcanlogin::text FROM pg_roles WHERE rolname = 'barber_platform'`)
+    assert(platformIsNologin === 'false', 'barber_platform stays a NOLOGIN support role')
+
+    const appIsNotPlatform = psql(adminUrl(scratch), `SELECT pg_has_role('barber_app', 'barber_platform', 'member')::text`)
+    assert(appIsNotPlatform === 'false', 'barber_app is never a member of barber_platform')
+
     const platformResult = psqlPlatform(`SELECT current_user || ':' || count(DISTINCT "businessId") FROM "Appointment"`)
     const [platformRole, platformTenantCount] = platformResult.split(':')
     assert(platformRole === 'barber_platform' && Number(platformTenantCount) >= 2,

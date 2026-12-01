@@ -127,11 +127,32 @@ jobs:
       - name: Client independence
         run: npm run client:independence
 
+      # prepare-client-copy.sh refuses to run on a protected branch, on a dirty
+      # working tree, or on a production-looking checkout. That is the point of it:
+      # the master repository must never be the thing a client copy is cut from.
+      # A CI workspace is not a client copy either. On a push to main it is HEAD on
+      # main with build output, generated clients and test artifacts in it, so the
+      # script refused it exactly as designed ("Refusing to operate on protected
+      # branch: main") and the job went red. Both steps below therefore run against
+      # a disposable clone on a throwaway branch, which is the state the script was
+      # written for and the state a real client copy is made in. No safety check is
+      # relaxed and the master checkout is never touched.
       - name: Preview the client-copy removal plan
-        run: npm run client:copy:dry-run
+        run: |
+          set -euo pipefail
+          copy_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/client-copy.XXXXXX")/client-copy-${{ matrix.configuration }}"
+          git clone --quiet --no-hardlinks . "$copy_dir"
+          git -C "$copy_dir" switch --quiet -c "client-copy-${{ matrix.configuration }}"
+          printf 'CLIENT_COPY_DIR=%s\n' "$copy_dir" >> "$GITHUB_ENV"
+          bash scripts/prepare-client-copy.sh --target="$copy_dir" --strip-tests
 
       - name: Prepare and build this independent client copy
         run: |
-          git switch -c "client-copy-${{ matrix.configuration }}"
-          bash scripts/prepare-client-copy.sh --apply --strip-tests
+          set -euo pipefail
+          bash scripts/prepare-client-copy.sh --target="$CLIENT_COPY_DIR" --apply --strip-tests
+          # The disposable copy sits on the runner's own filesystem, so the installed
+          # dependencies are hard-linked in rather than downloaded a second time.
+          cp -al node_modules "$CLIENT_COPY_DIR/node_modules" 2>/dev/null \
+            || cp -a node_modules "$CLIENT_COPY_DIR/node_modules"
+          cd "$CLIENT_COPY_DIR"
           npm run build

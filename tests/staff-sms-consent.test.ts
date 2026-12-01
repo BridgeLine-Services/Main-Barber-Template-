@@ -77,6 +77,12 @@ async function main() {
   await prisma.organizationMember.create({
     data: { organizationId: otherOrg.id, userId: outsider.id, role: 'FRANCHISE_OWNER', status: 'ACTIVE' },
   })
+  // A current location assignment is part of "may we text this person": the gate that
+  // hardened announcement delivery requires it, and a fixture without one made the
+  // consent assertions fail for a reason that had nothing to do with consent.
+  const assignment = await prisma.staffLocationAssignment.create({
+    data: { organizationId: org.id, businessId: business.id, userId: staff.id, role: 'BARBER' },
+  })
 
   // --- phone normalisation ---------------------------------------------------
   ok('a plain number is accepted', normalizeStaffPhone('+15551234567') === '+15551234567')
@@ -115,6 +121,19 @@ async function main() {
   ok('an explicit grant makes consent current', (await staffConsentState(staff.id)) === 'granted')
   const allowed = await canReceiveAnnouncementSms({ businessId: business.id, staffUserId: staff.id, phone: '+15551234567' })
   ok('consent plus active membership plus a phone allows SMS', allowed.allowed === true, allowed.reason)
+
+  // --- the assignment is required, and it expires ----------------------------
+  await prisma.staffLocationAssignment.update({
+    where: { id: assignment.id },
+    data: { effectiveTo: new Date(Date.now() - 60_000) },
+  })
+  const lapsed = await canReceiveAnnouncementSms({ businessId: business.id, staffUserId: staff.id, phone: '+15551234567' })
+  ok('an ended location assignment blocks the message', lapsed.allowed === false, lapsed.reason)
+  ok('the refusal names the assignment, not the consent', /assigned/i.test(lapsed.reason), lapsed.reason)
+  await prisma.staffLocationAssignment.update({
+    where: { id: assignment.id },
+    data: { effectiveTo: null },
+  })
 
   // --- membership and phone still matter ------------------------------------
   const noPhone = await canReceiveAnnouncementSms({ businessId: business.id, staffUserId: staff.id, phone: '' })

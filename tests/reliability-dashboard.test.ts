@@ -6,8 +6,10 @@
  *   2. every warning says what to do next.
  *
  * The page itself is checked statically for the properties a unit test can hold: owner-only
- * access, no write of any kind, no one-click destructive control, and layout classes that
- * still work on a phone.
+ * access, no write of any operational record, no one-click destructive control, and layout
+ * classes that still work on a phone. Owners may record a review request or a decision
+ * through the approval component, so the page says exactly that instead of claiming it only
+ * reads; what it must never do is claim, or contain, a change to shop operations.
  *
  * Run: npx tsx tests/reliability-dashboard.test.ts  (no server or database needed)
  */
@@ -138,7 +140,17 @@ ok(!/prisma\.(maintenanceAction|backupRun|restoreDrill)\.(create|update|delete|u
 ok(!/prisma\.\$executeRaw|prisma\.\$queryRaw/.test(page), 'the page runs no raw SQL')
 ok(!/<form|<button/.test(page), 'the page has no form or button that could apply a change')
 ok(!/api\/cron\/maintenance-report/.test(page), 'the page does not call the report endpoint')
-ok(page.includes('This page only looks'), 'the page still says it only looks')
+// The page grew an approval surface: owners record review requests and decisions here.
+// "This page only looks" is no longer true, and keeping it would have been the misleading
+// claim. What has to stay true is that the page says what it records and that nothing it
+// records changes the shop.
+ok(page.includes('Review requests and decisions are recorded here.'), 'the page says what it records: review requests and decisions')
+ok(
+  page.includes('Nothing here changes your website, bookings, customer records, production settings, or deployments.'),
+  'and says plainly that nothing here changes the shop',
+)
+ok(!/only looks/i.test(page), 'it no longer claims the page only looks, because decisions are recorded here')
+ok(!/this page (applies|executes|runs|performs)\b/i.test(page), 'the page never claims to apply a change')
 ok(page.includes('sm:grid-cols-2') && page.includes('sm:grid-cols-3'), 'the layout stacks on a phone and spreads on a tablet')
 ok(!/\bw-\[[4-9]\d\dpx\]/.test(page), 'no fixed pixel width that would overflow a phone')
 ok(page.includes('aria-labelledby'), 'sections are labelled for a screen reader')

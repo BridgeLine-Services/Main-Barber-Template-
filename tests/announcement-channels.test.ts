@@ -10,6 +10,11 @@ import { resolveAnnouncementRecipients, queueAnnouncementDelivery } from '../src
 import { grantStaffConsent, withdrawStaffConsent } from '../src/lib/organization/staff-sms-consent'
 import { processDueNotifications } from '../src/lib/notification-worker'
 
+// The worker refuses to send from a placeholder sender when APP_MODE is production
+// (which is how CI validates this suite). That guard is a real production safeguard, so
+// the suite supplies a sender address instead of disabling it.
+process.env.SMTP_FROM = process.env.SMTP_FROM || 'announcements@example.test'
+
 let passed = 0
 const failures: string[] = []
 const ok = (name: string, condition: boolean, detail = '') => {
@@ -166,10 +171,14 @@ async function main() {
         return { messageId: 'test-announcement-email' }
       },
     })
-    const deliveredRow = await prisma.notificationLog.findUnique({ where: { id: activeEmailRow.id }, select: { status: true } })
+    const deliveredRow = await prisma.notificationLog.findUnique({
+      where: { id: activeEmailRow.id },
+      select: { status: true, failureReason: true, errorMessage: true },
+    })
     ok(
       'the existing worker revalidates the current staff email before delivery',
       delivery.sent === 1 && deliveredEmail === active.email && deliveredRow?.status === 'SENT',
+      `sent=${delivery.sent} to=${deliveredEmail ?? 'none'} status=${deliveredRow?.status ?? 'missing'} reason=${deliveredRow?.failureReason ?? deliveredRow?.errorMessage ?? 'none'}`,
     )
   } else {
     ok('the existing worker revalidates the current staff email before delivery', false)
