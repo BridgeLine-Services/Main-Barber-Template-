@@ -24,8 +24,8 @@ function ok(name: string, condition: boolean, detail = '') {
 const ROOT = join(__dirname, '..')
 const GIFT_CARD_TABLES = ['GiftCardSettings', 'GiftCard', 'GiftCardTransaction']
 const BUSINESS_SCOPED_ORG_TABLES = ['OrganizationServicePriceException', 'ReferralProgram', 'ReferralCode', 'ReferralAttribution']
-const DUAL_SCOPED_TABLES = ['OrganizationLocation', 'StaffLocationAssignment', 'CustomerLocationLink', 'OrganizationServicePriceRequest', 'StaffSmsConsent']
-const ORG_SCOPED_TABLES = ['Organization', 'OrganizationMember', 'OrganizationInvitation', 'OrganizationBrandSettings', 'OrganizationReportingConfiguration', 'OrganizationServiceTemplate', ...DUAL_SCOPED_TABLES, 'OrganizationAnnouncement', 'OrganizationAnnouncementRead', 'OrganizationConfigAudit']
+const DUAL_SCOPED_TABLES = ['OrganizationLocation', 'StaffLocationAssignment', 'CustomerLocationLink', 'OrganizationServicePriceRequest', 'StaffSmsConsent', 'FranchiseAgreement']
+const ORG_SCOPED_TABLES = ['Organization', 'OrganizationMember', 'OrganizationInvitation', 'OrganizationBrandSettings', 'OrganizationReportingConfiguration', 'OrganizationServiceTemplate', ...DUAL_SCOPED_TABLES, 'OrganizationAnnouncement', 'OrganizationAnnouncementRead', 'OrganizationConfigAudit', 'FranchiseAgreementDocument', 'FranchiseAgreementVersion']
 
 async function main() {
   const migrationsDir = join(ROOT, 'prisma', 'migrations')

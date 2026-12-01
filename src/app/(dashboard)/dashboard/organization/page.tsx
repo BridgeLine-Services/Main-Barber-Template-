@@ -132,6 +132,11 @@ export default async function OrganizationOverviewPage({
       label: 'Regions',
       blurb: 'Group shops and manage regional assignments.',
     },
+    can(context.role, 'franchise.agreement.read') && {
+      href: '/dashboard/organization/franchise-agreements',
+      label: 'Franchise agreements',
+      blurb: 'Review agreement dates, approval status, and renewals for your locations.',
+    },
     can(context.role, 'organization.manage') && {
       href: '/dashboard/organization/people',
       label: 'People and access',
