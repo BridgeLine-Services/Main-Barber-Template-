@@ -4,9 +4,9 @@ Status: **designed and rehearsable, deliberately NOT enabled.** No policy in thi
 plan has been applied to any environment. The application-level tenant filter
 remains the primary protection.
 
-Why this document exists: `prisma/rls/production-rls.sql` already contains a
-correct policy set, and `docs/TENANT-ISOLATION.md` records that RLS is disabled by
-design (0 of 51 tables protected). Enabling it without the role split below does
+Why this document exists: `prisma/rls/production-rls.sql` contains the staged
+policy template, and RLS remains disabled by design. A live deployment catalog was
+not inspected in this pass, so no table-protection count is claimed. Enabling it without the role split below does
 not create protection — it creates a false guarantee, because the application
 connects as the table owner, and **a table owner bypasses RLS unless
 `FORCE ROW LEVEL SECURITY` is set, and a superuser bypasses it always.** The
@@ -24,13 +24,15 @@ shop out.
 | Indirectly scoped | reaches a tenant through a parent | `AppointmentItem` → `Appointment`, `PaymentItem` → `Payment`, `CommissionEntry` → `Barber` | policy with an `EXISTS` join on the parent |
 | Global / platform | not owned by a shop | `BackupRun`, `PlatformSetting`, session and job tables | **no** tenant policy; protected by role grants and application checks |
 
-The current schema has 89 Prisma models: 85 classify as tenant-root, direct,
-indirect, or organization-scoped; 4 are explicitly global. The map is generated from
-the schema, not hand-written: `scripts/rls-plan.ts` classifies every model by its
-business/organization key or relational path. `tests/rls-reconciliation.test.ts`
-compares each classified model with the staged SQL policy groups, including indirect
-children and models that intentionally have both shop and organization scopes.
-Adding a model therefore fails the coverage test instead of silently escaping review.
+The current schema has 99 Prisma models: 94 classify as tenant-root, direct,
+indirect, or organization-scoped; 5 are explicitly global. The read-only planner
+reports 1 tenant root, 70 direct, 4 indirect, 18 organization-scoped, 1 organization
+root, and 5 global models. `BusinessExpense` and `BusinessExpenseSettings` are direct
+business-scoped models and are included in both the staged policy template and the
+status-report inventory. `tests/rls-reconciliation.test.ts` compares each classified
+model with staged policy groups, including indirect children and dual-scoped models.
+No policy was applied. The live-database check is skipped without a verified staging
+URL; `npm run rls:plan -- --check` is the static, read-only classification gate.
 
 This is still a policy template, not proof that all runtime paths can supply those
 transaction-local contexts. In particular, organization routes currently resolve

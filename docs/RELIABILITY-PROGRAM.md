@@ -1,7 +1,6 @@
 # The Reliability Program
 
-Written for shop owners first, engineers second. Everything below is in the
-application today; anything that is not is named as missing rather than implied.
+Written for shop owners first, engineers second. The source code and schedules below are not proof that a deployment is configured or that a job ran. The current deployment's secrets, workflow enablement, and delivery history have not been verified here; unobserved evidence is marked as unknown, not healthy.
 
 ## What it is
 
@@ -82,8 +81,21 @@ Restores are never run against production.
 5. Anything about permissions, payments or tenant access: stop and get a
    specialist. The program deliberately cannot fix those itself.
 
+## Operational evidence status
+
+This repository inspection is not a live deployment acceptance run. Do not interpret a workflow definition as proof that GitHub Actions is enabled, credentials exist, or a backup completed.
+
+| Item | Implemented | Schedule in source | Actual execution / verification |
+| --- | --- | --- | --- |
+| Database off-site copy | Dump, encrypt, upload, read-back and scratch-restore workflow | Daily at 03:17 UTC in `.github/workflows/backup-offsite.yml` | Not verified in this pass; provider secrets and run history were not inspected |
+| Media copy | Indexed photo copy and recovery-check workflow | Daily at 03:43 UTC in `.github/workflows/media-backup.yml` | Not verified in this pass; storage credentials and run history were not inspected |
+| Restore rehearsal | Scratch-database rehearsal and evidence writer | Quarterly at 04:17 UTC in `.github/workflows/restore-rehearsal.yml` | No current staging run or persisted evidence was inspected |
+| Retention archive | Separate archive job and retention code | Monthly at 04:17 UTC in `.github/workflows/backup-archive.yml` | Retention execution is not verified here |
+| Maintenance report | Read-only report endpoint with `CRON_SECRET` authentication | Daily at 10:00 UTC in `vercel.json` | Deployment execution and persisted report history are not verified here |
+| Alert delivery | Webhook delivery, bounded retry for critical events, duplicate suppression and delivery status | No standalone delivery schedule | A test can make a real HTTP request; it was not run to a live recipient. No recipient resolution or delivery receipt is established here |
+
+The owner dashboard states what a warning means for the website and bookings, gives a next action, and identifies when specialist review is appropriate. Security scan availability is currently passed as unknown to the page, so it must never be read as a clean scan. CI tests that mock `fetch` are contract tests only; they do not prove a person received an alert.
+
 ## Rollback
 
-Every change in this program is additive and reversible. `docs/ROLLBACK.md`
-covers reverting a release; `docs/DISASTER-RECOVERY.md` covers restoring data.
-Nothing in the Reliability Program writes to the database.
+Schema and production-role changes are never made automatically. The scheduled maintenance-report endpoint persists an immutable report snapshot; the restore rehearsal writes evidence only to the explicitly configured staging evidence database. `docs/ROLLBACK.md` covers reverting a release; `docs/DISASTER-RECOVERY.md` covers restoring data.

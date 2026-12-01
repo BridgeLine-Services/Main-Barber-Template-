@@ -17,6 +17,8 @@ datasource db {
 
 model Business {
   payments                   Payment[]
+  expenses                   BusinessExpense[]
+  expenseSettings            BusinessExpenseSettings?
   /// Priority 2: the organization this shop belongs to, when it belongs to one.
   /// Nullable by design: a shop keeps working whether or not it joins an organization.
   organizationLocation       OrganizationLocation?
@@ -1027,6 +1029,10 @@ enum AuditAction {
   PAYROLL_REPORT_ADJUSTMENT
   MAINTENANCE_ACTION_APPROVED
   MAINTENANCE_ACTION_REJECTED
+  BUSINESS_EXPENSE_CREATED
+  BUSINESS_EXPENSE_UPDATED
+  BUSINESS_EXPENSE_ARCHIVED
+  BUSINESS_EXPENSE_SETTINGS_UPDATED
 }
 
 // ─── Staff invitation lifecycle ─────────────────────────────���────────────────
@@ -2584,6 +2590,49 @@ model OrganizationMember {
 
   @@unique([organizationId, userId])
   @@index([userId, status])
+}
+
+/// Business operating expenses are independent of customer payments, commissions and payroll.
+/// amountMinor stores the smallest currency unit (for USD, cents); no floating-point money.
+model BusinessExpense {
+  id            String   @id @default(cuid())
+  businessId    String
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// OrganizationLocation.id; ownership is checked against businessId at every write.
+  locationId    String?
+  createdById   String
+  updatedById   String
+  category      String
+  description   String   @db.VarChar(160)
+  amountMinor   Int
+  currency      String   @default("USD") @db.Char(3)
+  expenseDate   DateTime @db.Date
+  vendor        String?  @db.VarChar(120)
+  paymentMethod String?  @db.VarChar(40)
+  referenceNumber String? @db.VarChar(80)
+  notes         String?  @db.VarChar(1000)
+  archivedAt    DateTime?
+  version       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([businessId, expenseDate])
+  @@index([businessId, locationId, expenseDate])
+  @@index([businessId, category, expenseDate])
+  @@index([businessId, archivedAt, expenseDate])
+}
+
+/// Recording stays opt-in. A date is only certified complete when the owner explicitly
+/// marks the ledger complete through that day; absent settings never mean zero expenses.
+model BusinessExpenseSettings {
+  id            String   @id @default(cuid())
+  businessId    String   @unique
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  enabled       Boolean  @default(false)
+  completeThrough DateTime? @db.Date
+  updatedById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model OrganizationLocation {

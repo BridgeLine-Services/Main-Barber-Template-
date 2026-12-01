@@ -44,6 +44,7 @@
     "test:permissions": "npx tsx tests/role-permissions.test.ts",
     "test:platform": "npx tsx tests/platform-owner.test.ts",
     "test:reliability": "npx tsx tests/reliability.test.ts",
+    "test:expenses": "npx tsx tests/expenses.test.ts",
     "test:reliability-snapshots": "npx tsx --test tests/reliability-report-snapshots.test.ts",
     "test:reliability-proposals": "npx tsx --test tests/reliability-proposals.test.ts",
     "test:announcements": "npx tsx tests/organization-announcement-inbox.test.ts",
