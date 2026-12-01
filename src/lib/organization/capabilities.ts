@@ -41,6 +41,14 @@ export type Capability =
   | 'config.audit.read'
   | 'customer.link.manage'
   | 'franchise.manage'
+  | 'franchise.agreement.read'
+  | 'franchise.agreement.create'
+  | 'franchise.agreement.edit'
+  | 'franchise.agreement.approve'
+  | 'franchise.agreement.renew'
+  | 'franchise.agreement.terminate'
+  | 'franchise.agreement.document.download'
+  | 'franchise.agreement.version.manage'
 
 /** Roles that sit above a single shop. None of them may read an individual customer. */
 export const CORPORATE_ROLES: OrgRole[] = ['ORGANIZATION_OWNER', 'CORPORATE_ADMIN', 'REGIONAL_MANAGER', 'FRANCHISE_OWNER']
@@ -78,6 +86,14 @@ export const ROLE_CAPABILITIES: Record<OrgRole, Capability[]> = {
     'config.audit.read',
     'customer.link.manage',
     'franchise.manage',
+    'franchise.agreement.read',
+    'franchise.agreement.create',
+    'franchise.agreement.edit',
+    'franchise.agreement.approve',
+    'franchise.agreement.renew',
+    'franchise.agreement.terminate',
+    'franchise.agreement.document.download',
+    'franchise.agreement.version.manage',
   ],
   CORPORATE_ADMIN: [
     'organization.read',
@@ -93,6 +109,14 @@ export const ROLE_CAPABILITIES: Record<OrgRole, Capability[]> = {
     'financial.organization.read',
     'config.audit.read',
     'franchise.manage',
+    'franchise.agreement.read',
+    'franchise.agreement.create',
+    'franchise.agreement.edit',
+    'franchise.agreement.approve',
+    'franchise.agreement.renew',
+    'franchise.agreement.terminate',
+    'franchise.agreement.document.download',
+    'franchise.agreement.version.manage',
   ],
   REGIONAL_MANAGER: [
     'organization.read',
@@ -115,6 +139,8 @@ export const ROLE_CAPABILITIES: Record<OrgRole, Capability[]> = {
     'announcements.read',
     'financial.location.read',
     'financial.organization.read',
+    'franchise.agreement.read',
+    'franchise.agreement.document.download',
   ],
   LOCATION_MANAGER: [...LOCATION_LEVEL, 'appointments.location.read'],
   BARBER: ['organization.read', 'locations.read', 'branding.read', 'services.read', 'announcements.read', 'reporting.customer.read'],

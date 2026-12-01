@@ -241,13 +241,14 @@ DECLARE
     'OrganizationLocation','StaffLocationAssignment','CustomerLocationLink',
     'OrganizationServicePriceRequest',
     'OrganizationAnnouncement','OrganizationAnnouncementRead','OrganizationConfigAudit',
+    'FranchiseAgreement','FranchiseAgreementDocument','FranchiseAgreementVersion',
     -- Staff SMS consent (migration 20261129234811): an employee's own consent, kept apart
     -- from the customer consent log. The organization key is nullable for standalone shops.
     'StaffSmsConsent'
   ];
   t_dual TEXT[] := ARRAY[
     'OrganizationLocation','StaffLocationAssignment','CustomerLocationLink',
-    'OrganizationServicePriceRequest','StaffSmsConsent'
+    'OrganizationServicePriceRequest','StaffSmsConsent','FranchiseAgreement'
   ];
   tbl TEXT;
   tenant_col TEXT;

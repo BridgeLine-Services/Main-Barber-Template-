@@ -39,6 +39,7 @@ const TENANT_TABLES = [
   'OrganizationBrandSettings','OrganizationReportingConfiguration',
   'OrganizationServiceTemplate','OrganizationAnnouncement',
   'OrganizationAnnouncementRead','OrganizationConfigAudit',
+  'FranchiseAgreement','FranchiseAgreementDocument','FranchiseAgreementVersion',
   'OrganizationLocation','StaffLocationAssignment',
   'OrganizationServicePriceException','OrganizationServicePriceRequest','CustomerLocationLink',
   'ReferralProgram','ReferralCode','ReferralAttribution','StaffSmsConsent',

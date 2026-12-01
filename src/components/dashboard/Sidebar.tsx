@@ -309,7 +309,7 @@ export function Sidebar({
         // Management screens. Each one resolves the organization from the session and
         // refuses anything the person's role may not do; the sidebar only decides what is
         // worth showing.
-        { name: 'Shop locations', href: '/dashboard/organization/locations', icon: LayoutGrid },
+{ name: 'Shop locations', href: '/dashboard/organization/locations', icon: LayoutGrid },
         { name: 'Assignments', href: '/dashboard/organization/assignments', icon: UserCog },
         { name: 'Regions', href: '/dashboard/organization/regions', icon: LayoutDashboard },
         { name: 'Standard services', href: '/dashboard/organization/services', icon: Scissors },
@@ -385,6 +385,7 @@ export function Sidebar({
     '/dashboard/reliability',
     '/dashboard/organization',
     '/dashboard/organization/locations',
+    '/dashboard/organization/franchise-agreements',
     '/dashboard/organization/assignments',
     '/dashboard/organization/regions',
     '/dashboard/organization/services',
@@ -411,6 +412,7 @@ export function Sidebar({
     ORGANIZATION_OWNER: [
       { name: 'Locations overview', href: '/dashboard/organization', icon: Building2 },
       { name: 'Shop locations', href: '/dashboard/organization/locations', icon: LayoutGrid },
+      { name: 'Franchise agreements', href: '/dashboard/organization/franchise-agreements', icon: FileText },
       { name: 'Assignments', href: '/dashboard/organization/assignments', icon: UserCog },
       { name: 'Regions', href: '/dashboard/organization/regions', icon: LayoutDashboard },
       { name: 'Standard services', href: '/dashboard/organization/services', icon: Scissors },
@@ -420,6 +422,7 @@ export function Sidebar({
     ],
     CORPORATE_ADMIN: [
       { name: 'Locations overview', href: '/dashboard/organization', icon: Building2 },
+      { name: 'Franchise agreements', href: '/dashboard/organization/franchise-agreements', icon: FileText },
       { name: 'Standard services', href: '/dashboard/organization/services', icon: Scissors },
       { name: 'Shared brand', href: '/dashboard/organization/branding', icon: Palette },
       { name: 'Announcements', href: '/dashboard/organization/announcements', icon: Megaphone },
@@ -432,6 +435,7 @@ export function Sidebar({
     ],
     FRANCHISE_OWNER: [
       { name: 'Locations overview', href: '/dashboard/organization', icon: Building2 },
+      { name: 'Franchise agreements', href: '/dashboard/organization/franchise-agreements', icon: FileText },
       { name: 'Service prices', href: '/dashboard/organization/pricing', icon: BadgePercent },
       { name: 'Announcements', href: '/dashboard/organization/announcements', icon: Megaphone },
     ],
