@@ -23,15 +23,15 @@ model Business {
   /// Nullable by design: a shop keeps working whether or not it joins an organization.
   organizationLocation       OrganizationLocation?
   websiteContentVersions     WebsiteContentVersion[]
-  id                         String            @id @default(cuid())
+  id                         String                   @id @default(cuid())
   name                       String
-  slug                       String            @unique // URL slug for the shop
+  slug                       String                   @unique // URL slug for the shop
   logo                       String?
-  primaryColor               String            @default("#1a1a1a") // dark / black theme default
-  accentColor                String            @default("#d4af37") // gold accent default
-  secondaryColor             String?           @default("#2a2a2a") // secondary surface color
+  primaryColor               String                   @default("#1a1a1a") // dark / black theme default
+  accentColor                String                   @default("#d4af37") // gold accent default
+  secondaryColor             String?                  @default("#2a2a2a") // secondary surface color
   fontFamily                 String? // "poppins", "inter", "montserrat", etc.
-  themeMode                  String            @default("dark") // "dark" or "light"
+  themeMode                  String                   @default("dark") // "dark" or "light"
   phone                      String?
   email                      String?
   address                    String?
@@ -40,7 +40,7 @@ model Business {
   zipCode                    String?
   latitude                   Float?
   longitude                  Float?
-  timezone                   String            @default("America/Los_Angeles") // IANA timezone
+  timezone                   String                   @default("America/Los_Angeles") // IANA timezone
   instagram                  String?
   facebook                   String?
   tiktok                     String?
@@ -48,21 +48,21 @@ model Business {
   xTwitter                   String?
   googleBusinessProfile      String?
   hours                      Json? // { monday: { open: "09:00", close: "18:00", isOff: false }, ... }
-  aboutText                  String?           @db.Text
+  aboutText                  String?                  @db.Text
   teamSectionLabel           String? // e.g. 'Our Team', 'The Artists' — badge above heading on /barbers
-  teamSectionTitle           String?           @db.Text // heading on /barbers page, e.g. 'Meet the Barbers'
-  teamSectionDescription     String?           @db.Text // paragraph below heading on /barbers page
-  bookingPolicy              String?           @db.Text
-  cancellationPolicy         String?           @db.Text
-  latePolicy                 String?           @db.Text
-  noShowPolicyText           String?           @db.Text
-  paymentPolicy              String?           @db.Text
-  privacyPolicy              String?           @db.Text
-  termsPolicy                String?           @db.Text
-  privacyPolicyStatus        LegalPolicyStatus @default(DRAFT)
-  termsPolicyStatus          LegalPolicyStatus @default(DRAFT)
-  privacyPolicyVersion       Int               @default(0)
-  termsPolicyVersion         Int               @default(0)
+  teamSectionTitle           String?                  @db.Text // heading on /barbers page, e.g. 'Meet the Barbers'
+  teamSectionDescription     String?                  @db.Text // paragraph below heading on /barbers page
+  bookingPolicy              String?                  @db.Text
+  cancellationPolicy         String?                  @db.Text
+  latePolicy                 String?                  @db.Text
+  noShowPolicyText           String?                  @db.Text
+  paymentPolicy              String?                  @db.Text
+  privacyPolicy              String?                  @db.Text
+  termsPolicy                String?                  @db.Text
+  privacyPolicyStatus        LegalPolicyStatus        @default(DRAFT)
+  termsPolicyStatus          LegalPolicyStatus        @default(DRAFT)
+  privacyPolicyVersion       Int                      @default(0)
+  termsPolicyVersion         Int                      @default(0)
   privacyPolicyPublishedAt   DateTime?
   termsPolicyPublishedAt     DateTime?
   privacyPolicyPublishedById String?
@@ -164,10 +164,10 @@ model Business {
   ecommerceSettings         EcommerceSettings?
   products                  Product[]
   shopOrders                ShopOrder[]
+  maintenanceActions        MaintenanceAction[]
+  staffSmsConsents          StaffSmsConsent[]
 
   @@index([slug])
-  maintenanceActions         MaintenanceAction[]
-  staffSmsConsents    StaffSmsConsent[]
 }
 
 // ─── Users (Auth) ───────────────────────────────────────────────────────────
@@ -181,21 +181,21 @@ enum UserRole {
 }
 
 model User {
-  id                   String            @id @default(cuid())
-  email                String            @unique
-  passwordHash         String
-  name                 String
-  role                 UserRole          @default(BARBER)
-  businessId           String?
-  business             Business?         @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  barberId             String? // links to Barber profile when role = BARBER
-  customerId           String?           @unique // links to the Customer record when role = CUSTOMER (established server-side only)
-  customer             Customer?         @relation(fields: [customerId], references: [id])
-  staffInvitationsSent StaffInvitation[] @relation("SentStaffInvitations")
-  staffSmsConsents     StaffSmsConsent[] @relation("StaffSmsConsents")
+  id                     String            @id @default(cuid())
+  email                  String            @unique
+  passwordHash           String
+  name                   String
+  role                   UserRole          @default(BARBER)
+  businessId             String?
+  business               Business?         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  barberId               String? // links to Barber profile when role = BARBER
+  customerId             String?           @unique // links to the Customer record when role = CUSTOMER (established server-side only)
+  customer               Customer?         @relation(fields: [customerId], references: [id])
+  staffInvitationsSent   StaffInvitation[] @relation("SentStaffInvitations")
+  staffSmsConsents       StaffSmsConsent[] @relation("StaffSmsConsents")
   notificationDeliveries NotificationLog[] @relation("RecipientNotificationLogs")
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
 
   auditLogs                  AuditLog[]
   passwordResetToken         String?
@@ -227,11 +227,11 @@ model User {
   // src/lib/two-factor-enrollment.ts) — never as plaintext. Enrolment only
   // completes after the owner proves their authenticator works, so a partial
   // enrolment can never lock anyone out.
-  twoFactorEnabled     Boolean    @default(false)
-  twoFactorSecretEnc   String?
-  twoFactorEnabledAt   DateTime?
+  twoFactorEnabled       Boolean                 @default(false)
+  twoFactorSecretEnc     String?
+  twoFactorEnabledAt     DateTime?
   // Highest TOTP time-step already accepted, so a code cannot be replayed.
-  twoFactorLastCounter Int?
+  twoFactorLastCounter   Int?
   twoFactorRecoveryCodes TwoFactorRecoveryCode[]
 
   @@index([businessId])
@@ -240,35 +240,35 @@ model User {
 // ─── Barbers ───────────────────────────────────────────────────────────────
 
 model Barber {
-  payments        Payment[] @relation("PaymentBarber")
-  commissionRate  Float? // per-barber commission % override; null = use PaymentSettings default
+  payments          Payment[]         @relation("PaymentBarber")
+  commissionRate    Float? // per-barber commission % override; null = use PaymentSettings default
   // Approved compensation models (docs/MIGRATION-PROPOSALS-COMPENSATION-NAV.md).
   // COMMISSION is the default so every existing barber keeps today's pay exactly.
   compensationModel CompensationModel @default(COMMISSION)
   hourlyRate        Float? // HOURLY and HYBRID base, per hour
   boothRentAmount   Float? // BOOTH_RENTAL and HYBRID base, per period
   boothRentPeriod   String? // WEEKLY | MONTHLY; null = WEEKLY
-  tipsOptOut      Boolean   @default(false) // barber-level payment preference: decline tips at checkout
-  id              String    @id @default(cuid())
-  businessId      String
-  business        Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  name            String
-  slug            String?   @unique // URL slug for /barbers/[slug] pages, auto-generated from name
-  photo           String?
-  specialty       String? // e.g. "Fades • Tapers • Beard Work"
-  bio             String?   @db.Text
-  yearsExperience Int? // years behind the chair — optional, shown when set
-  isActive        Boolean   @default(true)
-  order           Int       @default(0)
+  tipsOptOut        Boolean           @default(false) // barber-level payment preference: decline tips at checkout
+  id                String            @id @default(cuid())
+  businessId        String
+  business          Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name              String
+  slug              String?           @unique // URL slug for /barbers/[slug] pages, auto-generated from name
+  photo             String?
+  specialty         String? // e.g. "Fades • Tapers • Beard Work"
+  bio               String?           @db.Text
+  yearsExperience   Int? // years behind the chair — optional, shown when set
+  isActive          Boolean           @default(true)
+  order             Int               @default(0)
   // Barber contact / social (self-editable via barber portal)
-  phone           String?
-  email           String?
-  instagram       String?
-  facebook        String?
-  tiktok          String?
-  website         String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  phone             String?
+  email             String?
+  instagram         String?
+  facebook          String?
+  tiktok            String?
+  website           String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
   schedules               Schedule[]
   appointments            Appointment[]
@@ -384,6 +384,7 @@ model BarberService {
 
   @@id([barberId, serviceId])
   @@index([serviceId])
+  @@index([businessId])
 }
 
 // ─── Media Asset (logo, hero, gallery, barber photos, etc.) ────────────────
@@ -510,31 +511,31 @@ model Customer {
 
   payments            Payment[]
   memberships         Membership[]
-  giftCards           GiftCard[]   @relation("GiftCardPurchaser")
-  id                  String       @id @default(cuid())
+  giftCards           GiftCard[]       @relation("GiftCardPurchaser")
+  id                  String           @id @default(cuid())
   businessId          String
-  business            Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business            Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
   firstName           String
   lastName            String
   phone               String
   email               String
-  notes               String?      @db.Text
-  smsConsent          Boolean      @default(false) // legacy transactional SMS compatibility flag
-  marketingSmsConsent Boolean      @default(false) // separate promotional SMS permission
+  notes               String?          @db.Text
+  smsConsent          Boolean          @default(false) // legacy transactional SMS compatibility flag
+  marketingSmsConsent Boolean          @default(false) // separate promotional SMS permission
   referralRewards     ReferralReward[]
   /// Birthday kept as month and day only, never a full date of birth. Null means the
   /// customer never gave one, and every birthday feature must treat that as "unknown".
   birthdayMonth       Int?
   birthdayDay         Int?
   smsOptedOutAt       DateTime?
-  emailOptOut         Boolean      @default(false) // global email do-not-contact (respected by ALL email sends)
-  tags                String[]     @default([])
+  emailOptOut         Boolean          @default(false) // global email do-not-contact (respected by ALL email sends)
+  tags                String[]         @default([])
   preferences         Json?
   emailVerifiedAt     DateTime?
   phoneVerifiedAt     DateTime?
   archivedAt          DateTime? // soft-delete support
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   appointments        Appointment[]
   waitlistEntries     WaitlistEntry[]
@@ -825,6 +826,7 @@ model StaffSmsConsent {
   @@unique([businessId, providerEventId])
   @@index([businessId, staffUserId, category, createdAt])
   @@index([staffUserId, category, createdAt])
+  @@index([organizationId])
 }
 
 model SmsConsentLog {
@@ -881,32 +883,32 @@ enum NotificationStatus {
 }
 
 model NotificationLog {
-  id                String              @id @default(cuid())
+  id                                   String                              @id @default(cuid())
   businessId                           String?
   business                             Business?                           @relation(fields: [businessId], references: [id], onDelete: Cascade)
   organizationReportingConfigurationId String?
   organizationReportingConfiguration   OrganizationReportingConfiguration? @relation(fields: [organizationReportingConfigurationId], references: [id], onDelete: SetNull)
   appointmentId                        String? // optional link to appointment
-  appointment       Appointment?        @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
-  customerId        String?
-  customer          Customer?           @relation("CustomerNotificationLogs", fields: [customerId], references: [id], onDelete: Cascade)
-  recipientUserId   String?
-  recipientUser     User?               @relation("RecipientNotificationLogs", fields: [recipientUserId], references: [id], onDelete: SetNull)
-  recipient         String // email or phone
-  channel           NotificationChannel
-  type              NotificationType
-  content           String?             @db.Text
-  subject           String?
-  status            NotificationStatus  @default(PENDING)
-  attemptCount      Int                 @default(0)
-  errorMessage      String?
-  failureReason     String?
-  providerMessageId String?
-  idempotencyKey    String?             @unique
-  scheduledAt       DateTime?
-  updatedAt         DateTime            @updatedAt
-  sentAt            DateTime?
-  createdAt         DateTime            @default(now())
+  appointment                          Appointment?                        @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  customerId                           String?
+  customer                             Customer?                           @relation("CustomerNotificationLogs", fields: [customerId], references: [id], onDelete: Cascade)
+  recipientUserId                      String?
+  recipientUser                        User?                               @relation("RecipientNotificationLogs", fields: [recipientUserId], references: [id], onDelete: SetNull)
+  recipient                            String // email or phone
+  channel                              NotificationChannel
+  type                                 NotificationType
+  content                              String?                             @db.Text
+  subject                              String?
+  status                               NotificationStatus                  @default(PENDING)
+  attemptCount                         Int                                 @default(0)
+  errorMessage                         String?
+  failureReason                        String?
+  providerMessageId                    String?
+  idempotencyKey                       String?                             @unique
+  scheduledAt                          DateTime?
+  updatedAt                            DateTime                            @updatedAt
+  sentAt                               DateTime?
+  createdAt                            DateTime                            @default(now())
 
   @@index([businessId, createdAt])
   @@index([appointmentId])
@@ -1157,6 +1159,7 @@ model BarberRewardProgram {
   updatedAt       DateTime          @updatedAt
 
   @@index([barberId, isActive])
+  @@index([businessId])
 }
 
 // ─── Customer Tags ────────────────────────────────────────────────────��─────
@@ -1480,6 +1483,7 @@ model AppointmentIntakeResponse {
   createdAt       DateTime            @default(now())
 
   @@index([appointmentId])
+  @@index([businessId])
 }
 
 // ─── Payment architecture (Requirement 23) ──────────────────────────────
@@ -2368,16 +2372,16 @@ model OrderItem {
 /// One row per sign-in. The JWT carries only the row id; the row is the source
 /// of truth, so revoking a device takes effect on its next request.
 model UserSession {
-  id         String    @id @default(cuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   /// Coarse, server-derived label ("Chrome on macOS"). The raw user agent is
   /// never stored or shown: it is long, spoofable and not needed to recognise
   /// your own phone.
-  device     String
+  device    String
   /// Last address seen. Used only to help the owner recognise a device.
-  ipAddress  String?
+  ipAddress String?
 
   createdAt  DateTime  @default(now())
   lastSeenAt DateTime  @default(now())
@@ -2424,32 +2428,32 @@ model BackupRun {
 // is altered. Never stores a password, key or secret value.
 
 model MaintenanceAction {
-  id             String    @id @default(cuid())
-  actionKey      String
+  id                     String                      @id @default(cuid())
+  actionKey              String
   /// 'automatic' | 'approval' | 'manual'
-  repairClass    String
-  component      String
+  repairClass            String
+  component              String
   /// Null means platform-wide.
-  businessId     String?
-  business       Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  previousValue  String?
-  proposedValue  String?
-  requestedById  String?
-  approvedById   String?
-  approvalState  String    @default("proposed")
-  requiresSecondApproval Boolean @default(false)
-  reviewDetails  Json?
-  approvals      MaintenanceActionApproval[]
-  executionState String    @default("not-started")
+  businessId             String?
+  business               Business?                   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  previousValue          String?
+  proposedValue          String?
+  requestedById          String?
+  approvedById           String?
+  approvalState          String                      @default("proposed")
+  requiresSecondApproval Boolean                     @default(false)
+  reviewDetails          Json?
+  approvals              MaintenanceActionApproval[]
+  executionState         String                      @default("not-started")
   /// Sanitised outcome sentence. Never a secret.
-  result         String?
-  rollbackRef    String?
-  testsPassed    Boolean?
-  deploymentSucceeded Boolean?
-  createdAt      DateTime  @default(now())
-  approvedAt     DateTime?
-  startedAt      DateTime?
-  completedAt    DateTime?
+  result                 String?
+  rollbackRef            String?
+  testsPassed            Boolean?
+  deploymentSucceeded    Boolean?
+  createdAt              DateTime                    @default(now())
+  approvedAt             DateTime?
+  startedAt              DateTime?
+  completedAt            DateTime?
 
   @@index([businessId, createdAt])
   @@index([approvalState, createdAt])
@@ -2457,12 +2461,12 @@ model MaintenanceAction {
 
 /// Durable distinct-user decisions; one decision per person and maintenance action.
 model MaintenanceActionApproval {
-  id                  String           @id @default(cuid())
+  id                  String            @id @default(cuid())
   maintenanceActionId String
   maintenanceAction   MaintenanceAction @relation(fields: [maintenanceActionId], references: [id], onDelete: Cascade)
   approverId          String
   decision            String
-  createdAt           DateTime         @default(now())
+  createdAt           DateTime          @default(now())
 
   @@unique([maintenanceActionId, approverId])
   @@index([maintenanceActionId, decision, createdAt])
@@ -2470,14 +2474,14 @@ model MaintenanceActionApproval {
 
 /// Immutable, sanitized snapshots produced by the existing scheduled report generator.
 model MaintenanceReportSnapshot {
-  id             String   @id @default(cuid())
+  id              String   @id @default(cuid())
   /// One report per generation minute makes cron retries idempotent.
-  reportKey      String   @unique
-  generatedAt    DateTime
-  overall        String
+  reportKey       String   @unique
+  generatedAt     DateTime
+  overall         String
   templateVersion String
-  snapshot       Json
-  createdAt      DateTime @default(now())
+  snapshot        Json
+  createdAt       DateTime @default(now())
 
   @@index([generatedAt])
   @@index([overall, generatedAt])
@@ -2553,22 +2557,22 @@ model Organization {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  members       OrganizationMember[]
-  invitations   OrganizationInvitation[]
-  locations     OrganizationLocation[]
-  brandSettings OrganizationBrandSettings?
-  reporting     OrganizationReportingConfiguration[]
-  announcements OrganizationAnnouncement[]
-  templates     OrganizationServiceTemplate[]
-  assignments   StaffLocationAssignment[]
-  customerLinks CustomerLocationLink[]
-  configAudit   OrganizationConfigAudit[]
+  members              OrganizationMember[]
+  invitations          OrganizationInvitation[]
+  locations            OrganizationLocation[]
+  brandSettings        OrganizationBrandSettings?
+  reporting            OrganizationReportingConfiguration[]
+  announcements        OrganizationAnnouncement[]
+  templates            OrganizationServiceTemplate[]
+  assignments          StaffLocationAssignment[]
+  customerLinks        CustomerLocationLink[]
+  configAudit          OrganizationConfigAudit[]
   servicePriceRequests OrganizationServicePriceRequest[]
-  announcementReads OrganizationAnnouncementRead[]
-  employeeGroups OrganizationEmployeeGroup[]
+  announcementReads    OrganizationAnnouncementRead[]
+  employeeGroups       OrganizationEmployeeGroup[]
+  staffSmsConsents     StaffSmsConsent[]
 
   @@index([slug])
-  staffSmsConsents    StaffSmsConsent[]
 }
 
 model OrganizationMember {
@@ -2595,26 +2599,26 @@ model OrganizationMember {
 /// Business operating expenses are independent of customer payments, commissions and payroll.
 /// amountMinor stores the smallest currency unit (for USD, cents); no floating-point money.
 model BusinessExpense {
-  id            String   @id @default(cuid())
-  businessId    String
-  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  id              String    @id @default(cuid())
+  businessId      String
+  business        Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
   /// OrganizationLocation.id; ownership is checked against businessId at every write.
-  locationId    String?
-  createdById   String
-  updatedById   String
-  category      String
-  description   String   @db.VarChar(160)
-  amountMinor   Int
-  currency      String   @default("USD") @db.Char(3)
-  expenseDate   DateTime @db.Date
-  vendor        String?  @db.VarChar(120)
-  paymentMethod String?  @db.VarChar(40)
-  referenceNumber String? @db.VarChar(80)
-  notes         String?  @db.VarChar(1000)
-  archivedAt    DateTime?
-  version       Int      @default(1)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  locationId      String?
+  createdById     String
+  updatedById     String
+  category        String
+  description     String    @db.VarChar(160)
+  amountMinor     Int
+  currency        String    @default("USD") @db.Char(3)
+  expenseDate     DateTime  @db.Date
+  vendor          String?   @db.VarChar(120)
+  paymentMethod   String?   @db.VarChar(40)
+  referenceNumber String?   @db.VarChar(80)
+  notes           String?   @db.VarChar(1000)
+  archivedAt      DateTime?
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([businessId, expenseDate])
   @@index([businessId, locationId, expenseDate])
@@ -2625,34 +2629,34 @@ model BusinessExpense {
 /// Recording stays opt-in. A date is only certified complete when the owner explicitly
 /// marks the ledger complete through that day; absent settings never mean zero expenses.
 model BusinessExpenseSettings {
-  id            String   @id @default(cuid())
-  businessId    String   @unique
-  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  enabled       Boolean  @default(false)
+  id              String    @id @default(cuid())
+  businessId      String    @unique
+  business        Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  enabled         Boolean   @default(false)
   completeThrough DateTime? @db.Date
-  updatedById   String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  updatedById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 }
 
 model OrganizationLocation {
-  id             String        @id @default(cuid())
+  id             String       @id @default(cuid())
   organizationId String
-  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   /// One Business per location. Restrict: deleting an organization must never delete a shop.
-  businessId     String        @unique
-  business       Business      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  businessId     String       @unique
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Restrict)
   region         String?
   /// 'onboarding' | 'active' | 'closing' | 'closed'
-  status         String        @default("active")
+  status         String       @default("active")
   openedAt       DateTime?
   closedAt       DateTime?
   /// Set when a closed location is reopened. The row, and so the identity, never changes.
   reopenedAt     DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
-  agreements     FranchiseAgreement[]
+  agreements FranchiseAgreement[]
 
   @@unique([organizationId, businessId])
   @@index([organizationId, status])
@@ -2660,18 +2664,18 @@ model OrganizationLocation {
 }
 
 model StaffLocationAssignment {
-  id             String    @id @default(cuid())
+  id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   userId         String
   businessId     String
   /// Location role: 'LOCATION_MANAGER' | 'BARBER' | 'ADMIN'
   role           String
-  effectiveFrom  DateTime  @default(now())
+  effectiveFrom  DateTime     @default(now())
   effectiveTo    DateTime?
   createdById    String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@unique([userId, businessId, effectiveFrom])
   @@index([businessId, effectiveFrom, effectiveTo])
@@ -2687,7 +2691,7 @@ model OrganizationInvitation {
   role           OrganizationMemberRole
   /// Empty means every region, matching OrganizationMember.
   /// Intended scope, applied to OrganizationMember on acceptance.
-  allRegions Boolean @default(false)
+  allRegions     Boolean                @default(false)
   regions        String[]
   /// sha256 of the token. The plaintext is shown once and never stored.
   tokenHash      String                 @unique
@@ -2718,43 +2722,43 @@ model OrganizationBrandSettings {
 }
 
 model OrganizationReportingConfiguration {
-  id                 String             @id @default(cuid())
-  organizationId     String
-  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  metric             String
-  enabled            Boolean            @default(true)
+  id                  String            @id @default(cuid())
+  organizationId      String
+  organization        Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  metric              String
+  enabled             Boolean           @default(true)
   /// 'daily' | 'weekly' | 'monthly'
-  schedule           String             @default("weekly")
-  recipients         String[]
-  reportingPeriodDays Int                @default(7)
-  timeZone            String             @default("UTC")
-  deliveryMethod      String             @default("EMAIL")
+  schedule            String            @default("weekly")
+  recipients          String[]
+  reportingPeriodDays Int               @default(7)
+  timeZone            String            @default("UTC")
+  deliveryMethod      String            @default("EMAIL")
   nextRunAt           DateTime?
   lastDeliveryStatus  String?
   lastDeliveryAt      DateTime?
-  lastDeliveryError   String?            @db.Text
+  lastDeliveryError   String?           @db.Text
   deliveries          NotificationLog[]
-  createdAt           DateTime           @default(now())
-  updatedAt           DateTime           @updatedAt
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   @@unique([organizationId, metric])
   @@index([metric, enabled, nextRunAt])
 }
 
 model OrganizationServiceTemplate {
-  id               String       @id @default(cuid())
-  organizationId   String
-  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name             String
-  description      String?
-  durationMinutes  Int
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name              String
+  description       String?
+  durationMinutes   Int
   defaultPriceCents Int
-  active           Boolean      @default(true)
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  active            Boolean      @default(true)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
-  exceptions       OrganizationServicePriceException[]
-  priceRequests    OrganizationServicePriceRequest[]
+  exceptions    OrganizationServicePriceException[]
+  priceRequests OrganizationServicePriceRequest[]
 
   @@index([organizationId, active])
 }
@@ -2788,30 +2792,30 @@ model OrganizationServicePriceRequest {
 }
 
 model OrganizationServicePriceException {
-  id         String                      @id @default(cuid())
-  templateId String
-  template   OrganizationServiceTemplate  @relation(fields: [templateId], references: [id], onDelete: Cascade)
-  businessId String
-  priceCents Int
-  reason     String?
+  id           String                      @id @default(cuid())
+  templateId   String
+  template     OrganizationServiceTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  businessId   String
+  priceCents   Int
+  reason       String?
   approvedById String?
-  createdAt  DateTime                    @default(now())
-  updatedAt  DateTime                    @updatedAt
+  createdAt    DateTime                    @default(now())
+  updatedAt    DateTime                    @updatedAt
 
   @@unique([templateId, businessId])
   @@index([businessId])
 }
 
 model OrganizationEmployeeGroup {
-  id             String       @id @default(cuid())
+  id             String                            @id @default(cuid())
   organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization                      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   name           String
-  description    String?      @db.Text
-  active         Boolean      @default(true)
+  description    String?                           @db.Text
+  active         Boolean                           @default(true)
   createdById    String
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt      DateTime                          @default(now())
+  updatedAt      DateTime                          @updatedAt
   members        OrganizationEmployeeGroupMember[]
 
   @@unique([organizationId, name])
@@ -2819,39 +2823,39 @@ model OrganizationEmployeeGroup {
 }
 
 model OrganizationEmployeeGroupMember {
-  id             String                  @id @default(cuid())
+  id             String                    @id @default(cuid())
   organizationId String
   groupId        String
   group          OrganizationEmployeeGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
   userId         String
-  createdAt      DateTime                @default(now())
+  createdAt      DateTime                  @default(now())
 
   @@unique([groupId, userId])
   @@index([organizationId, userId])
 }
 
 model OrganizationAnnouncement {
-  id             String       @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  title          String
-  body           String
+  id                  String       @id @default(cuid())
+  organizationId      String
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  title               String
+  body                String
   /// 'all' | 'region' | 'location' | 'group'
-  audienceType   String
+  audienceType        String
   /// Region names, business ids or group names, depending on audienceType.
-  audienceValues String[]
+  audienceValues      String[]
   /// The open locations this announcement was delivered to, fixed at send time.
   /// Closed locations are never included, and a later region change cannot re-address it.
-  resolvedBusinessIds String[] @default([])
+  resolvedBusinessIds String[]     @default([])
   /// Session-validated recipients fixed at publication time, especially for group audiences.
-  recipientUserIds String[] @default([])
+  recipientUserIds    String[]     @default([])
   /// Makes a confirmed publish retry safe without duplicating the announcement.
-  idempotencyKey String? @unique
-  authorId       String
-  publishedAt    DateTime?
-  createdAt      DateTime     @default(now())
+  idempotencyKey      String?      @unique
+  authorId            String
+  publishedAt         DateTime?
+  createdAt           DateTime     @default(now())
 
-  reads          OrganizationAnnouncementRead[]
+  reads OrganizationAnnouncementRead[]
 
   @@index([organizationId, publishedAt])
 }
@@ -2859,13 +2863,13 @@ model OrganizationAnnouncement {
 /// One person's read receipt for one announcement. The unique key is what stops a
 /// double-click from writing two receipts, and the userId is always the session user.
 model OrganizationAnnouncementRead {
-  id             String                  @id @default(cuid())
+  id             String                   @id @default(cuid())
   announcementId String
   announcement   OrganizationAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
   organizationId String
-  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   userId         String
-  readAt         DateTime                @default(now())
+  readAt         DateTime                 @default(now())
 
   @@unique([announcementId, userId])
   @@index([userId, readAt])
@@ -2902,17 +2906,17 @@ model FranchiseAgreement {
 }
 
 model FranchiseAgreementDocument {
-  id             String            @id @default(cuid())
+  id             String             @id @default(cuid())
   organizationId String
   agreementId    String
   agreement      FranchiseAgreement @relation(fields: [organizationId, agreementId], references: [organizationId, id], onDelete: Cascade)
-  storageKey     String            @unique
+  storageKey     String             @unique
   checksum       String
   contentType    String
   byteSize       Int
   originalName   String
   uploadedById   String
-  uploadedAt     DateTime          @default(now())
+  uploadedAt     DateTime           @default(now())
   deletedAt      DateTime?
 
   versions FranchiseAgreementVersion[]
@@ -2922,21 +2926,21 @@ model FranchiseAgreementDocument {
 }
 
 model FranchiseAgreementVersion {
-  id                String                         @id @default(cuid())
+  id                String                          @id @default(cuid())
   organizationId    String
   agreementId       String
-  agreement         FranchiseAgreement             @relation(fields: [organizationId, agreementId], references: [organizationId, id], onDelete: Cascade)
+  agreement         FranchiseAgreement              @relation(fields: [organizationId, agreementId], references: [organizationId, id], onDelete: Cascade)
   documentId        String?
-  document          FranchiseAgreementDocument?    @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Restrict)
+  document          FranchiseAgreementDocument?     @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Restrict)
   versionNumber     Int
   checksum          String
   uploadedById      String
-  uploadedAt        DateTime                       @default(now())
+  uploadedAt        DateTime                        @default(now())
   approvalStatus    FranchiseAgreementVersionStatus @default(PENDING_APPROVAL)
   approvedById      String?
   approvedAt        DateTime?
-  effectiveDate     DateTime?                      @db.Date
-  changeDescription String?                        @db.Text
+  effectiveDate     DateTime?                       @db.Date
+  changeDescription String?                         @db.Text
 
   @@unique([agreementId, versionNumber])
   @@unique([organizationId, id])
@@ -3024,24 +3028,24 @@ model ReferralAttribution {
 /// pay twice. Status moves only through the lifecycle module, and every move appends an
 /// event row: the grant is the balance, the events are the history.
 model ReferralReward {
-  id             String    @id @default(cuid())
+  id             String                @id @default(cuid())
   businessId     String
-  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business       Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
   customerId     String
-  customer       Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  status         String    @default("ISSUED") // ISSUED | REDEEMED | REVERSED | EXPIRED
-  amount         Decimal   @db.Decimal(10, 2)
-  currency       String    @default("USD")
+  customer       Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  status         String                @default("ISSUED") // ISSUED | REDEEMED | REVERSED | EXPIRED
+  amount         Decimal               @db.Decimal(10, 2)
+  currency       String                @default("USD")
   reason         String
   sourceKey      String
   referralId     String?
   expiresAt      DateTime?
-  issuedAt       DateTime  @default(now())
+  issuedAt       DateTime              @default(now())
   redeemedAt     DateTime?
   reversedAt     DateTime?
   reversalReason String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
   events         ReferralRewardEvent[]
 
   @@unique([businessId, sourceKey])

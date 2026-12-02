@@ -23,6 +23,7 @@ import type {
   CommissionEntry,
   Prisma,
 } from '@prisma/client'
+import { withTenant } from './tenant-context'
 
 export type CommissionTx = Prisma.TransactionClient
 export type { CommissionSettings, CommissionRule, CommissionEntry }
@@ -31,12 +32,23 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 
 // ─── Settings ──────────────────────────────────────────────────────────────
 
-/** Resolve commission settings, creating the safe default (all OFF) on
- *  first read. Mirrors getPosSettings in the payments module. */
-export async function getCommissionSettings(businessId: string): Promise<CommissionSettings> {
-  const existing = await prisma.commissionSettings.findUnique({ where: { businessId } })
+/** Resolve commission settings inside a tenant transaction. */
+async function commissionSettingsIn(tx: Prisma.TransactionClient, businessId: string): Promise<CommissionSettings> {
+  const existing = await tx.commissionSettings.findUnique({ where: { businessId } })
   if (existing) return existing
-  return prisma.commissionSettings.create({ data: { businessId } })
+  return tx.commissionSettings.create({ data: { businessId } })
+}
+
+/** Resolve commission settings, creating the safe default (all OFF) on
+ *  first read. Mirrors getPosSettings in the payments module.
+ *
+ *  Runs inside `withTenant` so the read is legal once RLS is enforced: settings are
+ *  shop rows, and a shop row without a bound tenant is a row the policy refuses. */
+export async function getCommissionSettings(
+  businessId: string,
+  existingTx?: Prisma.TransactionClient,
+): Promise<CommissionSettings> {
+  return withTenant(businessId, (tx) => commissionSettingsIn(tx, businessId), existingTx)
 }
 
 /** Who may manage commission configuration & shop-wide reports.
@@ -465,10 +477,22 @@ export interface CommissionReport {
 export async function buildCommissionReport(
   businessId: string,
   opts: { from: Date; to: Date; barberId?: string | null },
+  existingTx?: Prisma.TransactionClient,
+): Promise<CommissionReport> {
+  // One transaction for the whole report: the settings row, the entries, the barbers and the
+  // rules must come from the same tenant context, and four separate transactions would both
+  // cost more and risk reading under a different context than the one they were authorized for.
+  return withTenant(businessId, (tx) => buildCommissionReportIn(tx, businessId, opts), existingTx)
+}
+
+async function buildCommissionReportIn(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  opts: { from: Date; to: Date; barberId?: string | null },
 ): Promise<CommissionReport> {
   const [settings, entries, barbers] = await Promise.all([
-    getCommissionSettings(businessId),
-    prisma.commissionEntry.findMany({
+    commissionSettingsIn(tx, businessId),
+    tx.commissionEntry.findMany({
       where: {
         businessId,
         ...(opts.barberId ? { barberId: opts.barberId } : {}),
@@ -477,13 +501,13 @@ export async function buildCommissionReport(
       include: { barber: { select: { id: true, name: true } } },
       orderBy: { createdAt: 'asc' },
     }),
-    prisma.barber.findMany({
+    tx.barber.findMany({
       where: { businessId, ...(opts.barberId ? { id: opts.barberId } : {}), isActive: true },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     }),
   ])
-  const rules = await prisma.commissionRule.findMany({ where: { businessId } })
+  const rules = await tx.commissionRule.findMany({ where: { businessId } })
 
   const byBarber = new Map<string, CommissionReportBarber>()
   for (const b of barbers) {
