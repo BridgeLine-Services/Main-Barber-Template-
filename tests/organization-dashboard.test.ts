@@ -88,6 +88,12 @@ const notice = unverifiedNotice(partial)
 ok(!!notice && notice.includes('Uptown'), 'the page names which location is missing')
 ok(!!notice && /not the organization total/.test(notice), 'and says a smaller total is not the organization total')
 ok(unverifiedNotice(report([rollup()])) === null, 'a fully readable report carries no warning box')
+// Expenses are optional, so an untracked shop has no expense figure. That must not read as a
+// failed read, but the page must still say the expense picture is incomplete.
+const untrackedExpenses = report([rollup()])
+ok(!untrackedExpenses.unverifiedLocations.includes('Downtown'), 'optional expenses do not mark a readable shop as unreadable')
+ok(untrackedExpenses.notes.some((note) => /Expenses have not been fully recorded/.test(note)), 'and the page still says expenses are not fully recorded')
+ok(report([rollup({ recordedExpensesCents: 25000 })]).totals.recordedExpensesCents === 25000, 'a recorded expense figure still totals normally')
 
 console.log('\n--- the location list is per-location and honest ---')
 const views = locationViews(partial)

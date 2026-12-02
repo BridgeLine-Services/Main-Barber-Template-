@@ -86,8 +86,15 @@ const TOTAL_KEYS: TotalKey[] = [
   'staffCount',
 ]
 
-/** Figures that are genuinely not recorded in this template, so their absence is not a failed read. */
-const NOT_RECORDED: TotalKey[] = ['membershipRevenueCents']
+/**
+ * Figures that are genuinely not recorded in this template, so their absence is not a failed read.
+ *
+ * Expenses belong here because tracking them is optional: a shop that has not switched expense
+ * tracking on has no expense figure, and that is not a broken read. The report still says so in
+ * its notes ("Expenses have not been fully recorded"), so a missing expense figure is disclosed
+ * without telling the owner that something failed.
+ */
+const NOT_RECORDED: TotalKey[] = ['membershipRevenueCents', 'recordedExpensesCents']
 
 function sumOrNull(rows: LocationRollup[], key: TotalKey): number | null {
   let total = 0
