@@ -240,6 +240,20 @@ Two additions since this plan was written, both handled without enabling anythin
 policies, but that closes the design gap only in the template; no live database was inspected
 or changed during this work.
 
+### Bootstrap functions (staged, not applied)
+
+Two lookups have to happen before any context exists: identifying the shop a public request
+arrived for, and identifying which organization a signed-in person belongs to. Both read a table
+that RLS protects, so both are answered by a narrow `SECURITY DEFINER` function in
+`prisma/rls/bootstrap-functions.sql`: fixed `search_path`, schema-qualified tables, a fixed return
+type, `PUBLIC` execution revoked, execution granted only to `barber_app`, and the membership query
+restricted to the caller's own active membership in an organization that has not been deactivated.
+Neither function creates a policy or changes a table.
+
+`tests/rls-bootstrap-functions.test.ts` checks every one of those properties in the file that would
+be applied. It cannot prove the functions return the right rows; that is a staging step, run after
+the role split is approved, and it is not claimed here.
+
 The report-only reconciliation command requires an explicit, verified target:
 
 ```bash
