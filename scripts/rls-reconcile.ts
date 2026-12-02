@@ -2,9 +2,9 @@
 /**
  * RLS reconciliation: expected protection versus the actual PostgreSQL catalog.
  *
- *   RLS_RECONCILIATION_DATABASE_URL=postgres://... npx tsx scripts/rls-reconcile.ts
- *   ... --json       machine-readable report
- *   ... --enforce    exit 1 when any discrepancy is found
+ *   npm run db:rls-reconcile            # needs RLS_RECONCILIATION_DATABASE_URL in the shell
+ *   npm run db:rls-reconcile -- --json      # machine-readable report
+ *   npm run db:rls-reconcile -- --enforce   # exit 1 when any discrepancy is found
  *
  * The first version of this tool only looked at tables that already had RLS enabled, so a
  * tenant table with RLS switched off was invisible and the report said "no gaps". A clean
