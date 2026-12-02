@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 8 | opens or joins a tenant transaction itself |
+| Calls a context helper | 9 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 102 | filters by tenant, runs on the global client |
+| Filter only | 101 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -58,7 +58,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/growth/performance/page.tsx` | 8 | appointment, barber, commissionEntry, commissionSettings, payment, +2 |
 | `src/app/(dashboard)/dashboard/organization/structure/page.tsx` | 8 | organizationAnnouncement, organizationBrandSettings, organizationLocation, organizationServicePriceException, organizationServiceTemplate, +2 |
 | `src/app/platform/actions.ts` | 8 | business, user |
-| `src/lib/tenant.ts` | 8 | business |
 | `src/lib/cancellation-fill.ts` | 7 | appointment, business, waitlistEntry |
 | `src/lib/daily-operations.ts` | 7 | appointment, availabilityOverride, barber, barberService, blockedTime, +2 |
 | `src/app/(dashboard)/dashboard/seo-health/page.tsx` | 6 | barber, business, businessSEO, mediaAsset, service, +1 |
@@ -141,4 +140,5 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/growth/referral-ledger.ts` (helper)
 - `src/lib/payments/pos.ts` (helper)
 - `src/lib/tenant-context.ts` (helper)
+- `src/lib/tenant.ts` (helper)
 - `src/lib/notifications.ts` (threaded)

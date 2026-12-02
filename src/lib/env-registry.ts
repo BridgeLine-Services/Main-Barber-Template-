@@ -262,6 +262,13 @@ export const ENV_REGISTRY: EnvVarSpec[] = [
     howToObtain: 'single for a dedicated shop deployment.', howToFix: 'Optional; defaults to sensible single-shop behaviour.',
   },
   {
+    name: 'TENANT_RESOLVER', description: 'How the public tenant is identified: direct read or the RLS-safe resolver', category: 'TENANT_CONFIGURATION',
+    secret: false, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'runtime',
+    format: 'enum', enumValues: ['prisma', 'function'], connectivityTestable: false,
+    howToObtain: 'Set to function only once RLS is enforced and SINGLE_BUSINESS_ID is configured.',
+    howToFix: 'Optional; defaults to prisma, which is what a deployment without RLS needs.',
+  },
+  {
     name: 'SINGLE_BUSINESS_ID', description: 'Pins the deployment to one business record', category: 'TENANT_CONFIGURATION',
     secret: false, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'runtime',
     connectivityTestable: false,

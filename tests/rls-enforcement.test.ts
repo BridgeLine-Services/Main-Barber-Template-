@@ -38,7 +38,7 @@
  * Exit codes: 0 pass, 1 failures (or a missing prerequisite in required mode),
  * 3 skipped because a local PostgreSQL was intentionally not available.
  */
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 
@@ -176,6 +176,11 @@ function dataLines(output: string): string {
  * `SET ROLE` succeeds) or a login that has been granted membership in production.
  * `barber_app` is never that login.
  */
+/** The non-empty values psql printed, joined. A pg_sleep prints a blank line; it is not a value. */
+function cells(output: string): string {
+  return output.split('\n').map((line) => line.trim()).filter(Boolean).join(',')
+}
+
 function psqlPlatform(sql: string): string {
   return dataLines(
     execFileSync('psql', [adminUrl(activeScratch), '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-F', '\t', '-c', `SET ROLE barber_platform; ${sql}`], {
@@ -218,6 +223,26 @@ function psqlAppScript(sql: string): string {
     .filter((line) => !/^(BEGIN|SET|COMMIT|ROLLBACK|SAVEPOINT|RESET|ERROR)/i.test(line.trim()))
     .join('\n')
     .trim()
+}
+
+/**
+ * The same runtime-role connection as `psqlApp`, but asynchronous, so two sessions can
+ * genuinely overlap. Concurrency cannot be tested with a synchronous helper: the first call
+ * would finish before the second started, which proves nothing about pooled connections.
+ */
+function psqlAppAsync(sql: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile('psql', [appUrl(activeScratch), '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-F', '\t', '-c', sql], {
+      encoding: 'utf8',
+      env: appEnv(),
+    }, (error, stdout, stderr) => {
+      if (error) {
+        reject(new Error(redact(String(stderr || error.message))))
+        return
+      }
+      resolve(dataLines(stdout))
+    })
+  })
 }
 
 function psqlExpectFailure(url: string, sql: string, asApp = false): string {
@@ -471,7 +496,7 @@ function ids(url: string, table: string, column: string, tenant: string): string
   return raw ? raw.split('\n') : []
 }
 
-function main() {
+async function main() {
   // Runs before any connection: this is the logic that decides what the restore is
   // allowed to skip, and it must be verified even on a machine with no PostgreSQL.
   console.log('📦 The restore only drops settings the server does not accept')
@@ -785,6 +810,120 @@ function main() {
     const withoutContext = psqlApp(`SELECT count(*) FROM "Business"`)
     assert(withoutContext === '0', `the lookup does not double as a general Business reader (got ${withoutContext})`)
 
+    console.log('\n8d. Two organizations, genuinely concurrent, cannot trade records')
+    // Two real psql sessions, opened at the same time, each holding its own organization
+    // transaction open across a sleep so the other one is provably running at the same moment.
+    // Sequential calls would prove nothing here: the point is that one pooled backend never
+    // carries the other's context.
+    for (let round = 1; round <= 3; round += 1) {
+      const sessionFor = (organization: (typeof FIXTURES.organizations)[number], delay: number) => psqlAppAsync(
+        `BEGIN;
+         SET LOCAL app.current_business_id = '${organization.businessId}';
+         SET LOCAL app.current_organization_id = '${organization.id}';
+         SELECT count(*) FROM "OrganizationLocation";
+         SELECT pg_sleep(${delay});
+         SELECT count(*) FROM "OrganizationLocation";
+         SELECT count(*) FROM "StaffLocationAssignment";
+         COMMIT;`,
+      )
+      const [resultA, resultB] = await Promise.all([sessionFor(organizationA, 0.35), sessionFor(organizationB, 0.15)])
+      assert(cells(resultA) === '1,1,1', `round ${round}: organization A sees only its own location and assignment (got ${resultA})`)
+      assert(cells(resultB) === '1,1,1', `round ${round}: organization B sees only its own location and assignment (got ${resultB})`)
+    }
+
+    // A concurrent write on one organization must be invisible to the other while it is open.
+    const writer = psqlAppAsync(
+      `BEGIN;
+       SET LOCAL app.current_business_id = '${organizationA.businessId}';
+       SET LOCAL app.current_organization_id = '${organizationA.id}';
+       UPDATE "OrganizationLocation" SET status = 'paused' WHERE id = '${organizationA.locationId}';
+       SELECT pg_sleep(0.35);
+       COMMIT;`,
+    )
+    const reader = psqlAppAsync(
+      `BEGIN;
+       SET LOCAL app.current_business_id = '${organizationB.businessId}';
+       SET LOCAL app.current_organization_id = '${organizationB.id}';
+       SELECT pg_sleep(0.15);
+       SELECT count(*) FROM "OrganizationLocation" WHERE status = 'paused';
+       COMMIT;`,
+    )
+    const [, seenByOther] = await Promise.all([writer, reader])
+    assert(seenByOther === '0', `an uncommitted write in one organization is invisible to the other (got ${seenByOther})`)
+    const foreignUpdate = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_business_id = '${organizationB.businessId}'; SET LOCAL app.current_organization_id = '${organizationB.id}';
+       WITH changed AS (UPDATE "OrganizationLocation" SET status = 'active' WHERE id = '${organizationA.locationId}' RETURNING 1)
+       SELECT count(*) FROM changed; COMMIT;`,
+    )
+    assert(foreignUpdate === '0', `organization B cannot update organization A's location (got ${foreignUpdate})`)
+
+    console.log('\n8e. A background job is confined to the tenant it was authorized for')
+    // A job is just a process with a tenant id. The database cannot tell an honest job from a
+    // malicious payload, so what it can prove is that the context decides everything and that
+    // nothing survives a failure. These are the job properties the worker has to rely on.
+    const jobContext = (businessId: string) => psqlAppAsync(
+      `BEGIN; SET LOCAL app.current_business_id = '${businessId}';
+       SELECT count(*) FROM "Appointment"; COMMIT;`,
+    )
+    const [jobA, jobB] = await Promise.all([jobContext(tenantA), jobContext(tenantB)])
+    assert(jobA === '1' && jobB === '1', `two jobs for two shops each see their own single appointment (${jobA}, ${jobB})`)
+
+    // A substituted tenant id in a payload cannot reach the other shop's rows with the wrong
+    // context: the context is what the policy compares, so a job that claims shop A sees shop A.
+    const substituted = psqlAppAsync(
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}';
+       SELECT count(*) FROM "Appointment" WHERE "businessId" = '${tenantB}'; COMMIT;`,
+    )
+    assert(await substituted === '0', 'a payload naming the other shop returns nothing under the authorized context')
+
+    // No authorization at all fails closed rather than defaulting to everything.
+    const unauthenticatedJob = psqlAppAsync(`SELECT count(*) FROM "Appointment"`)
+    assert(await unauthenticatedJob === '0', 'a job with no tenant context sees nothing')
+
+    // A job that fails part-way leaves no context for its retry to inherit.
+    const failedJob = psqlAppScript(
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}'; SELECT 1/0; ROLLBACK;
+       BEGIN; SELECT count(*) FROM "Appointment"; COMMIT;`,
+    )
+    assert(failedJob.split('\n').filter(Boolean).pop() === '0', 'a retry after a failed job starts with no context')
+
+    // Batch processing: one pass per shop, each with its own context, in the same session.
+    const batch = await psqlAppAsync(
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}'; SELECT count(*) FROM "Appointment"; COMMIT;
+       BEGIN; SET LOCAL app.current_business_id = '${tenantB}'; SELECT count(*) FROM "Appointment"; COMMIT;
+       BEGIN; SET LOCAL app.current_business_id = '${tenantA}'; SELECT count(*) FROM "Appointment"; COMMIT;`,
+    )
+    assert(cells(batch) === '1,1,1', `a batch pass re-establishes context per shop (got ${batch})`)
+
+    // A failure in the middle of a batch must not leak into the next shop's pass.
+    const batchFailure = psqlAppScript(
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}'; SELECT 1/0; ROLLBACK;
+       BEGIN; SET LOCAL app.current_business_id = '${tenantB}'; SELECT count(*) FROM "Appointment"; COMMIT;`,
+    )
+    assert(batchFailure.split('\n').filter(Boolean).pop() === '1', 'one shop failing does not contaminate the next shop in the batch')
+
+    console.log('\n8c. The public resolver hands back an id, and the row is read under that context')
+    // This is the exact two-step the application performs in resolver mode: identify the shop
+    // through the function, then read the full row inside that shop's transaction. A one-step
+    // read is impossible once policies are on, which is why the fallback that counts every shop
+    // is refused in that mode.
+    const resolvedId = psqlApp(`SELECT id FROM app_public_business('rls-test-tenant-b')`)
+    assert(resolvedId === tenantB, `the resolver identifies the shop behind the hostname (got "${resolvedId}")`)
+    const fullRow = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_business_id = '${resolvedId}';
+       SELECT id || ':' || slug || ':' || name FROM "Business"; COMMIT;`,
+    )
+    assert(fullRow === `${tenantB}:rls-test-tenant-b:RLS Test Shop B`, `the full row is readable once that context exists (got "${fullRow}")`)
+    const otherRow = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_business_id = '${resolvedId}';
+       SELECT count(*) FROM "Business" WHERE id = '${tenantA}'; COMMIT;`,
+    )
+    assert(otherRow === '0', 'the resolved context cannot read a different shop')
+    const withoutResolver = psqlApp(`SELECT count(*) FROM "Business"`)
+    assert(withoutResolver === '0', 'without the resolver there is no Business row to read, so the direct path cannot work under RLS')
+    const forgedHost = psqlApp(`SELECT count(*) FROM app_public_business('rls-test-tenant-a.evil.example')`)
+    assert(forgedHost === '0', 'a hostname that merely contains another shop name resolves nothing')
+
     console.log('\n9. The runtime role cannot change the schema')
     const ddlError = psqlExpectFailure(appUrl(scratch), 'CREATE TABLE rls_probe_ddl (id int)', true)
     assert(ddlError !== '', `${APP_USER} cannot create tables`)
@@ -883,13 +1022,13 @@ function main() {
   process.exit(failed === 0 ? 0 : 1)
 }
 
-try {
-  main()
-} catch (error) {
+// The run is asynchronous now (two sessions have to overlap for the concurrency checks), so a
+// rejection is handled here rather than by a try/catch around a call that no longer throws.
+main().catch((error) => {
   // An unexpected throw is a failure, never a silent skip, and it must not hide
   // behind a stack trace: the scratch database has already been dropped by the
   // finally block above.
   console.error('RLS enforcement tests: FAIL (the run could not be completed)')
   console.error(`  ${error instanceof Error ? error.message.split('\n')[0] : 'unknown error'}`)
   process.exitCode = 1
-}
+})

@@ -99,7 +99,6 @@
     "src/lib/retention-dashboard.ts",
     "src/lib/review-requests.ts",
     "src/lib/shop-reset.ts",
-    "src/lib/tenant.ts",
     "src/lib/time-clock.ts",
     "src/lib/website-content.ts"
   ]

@@ -1,6 +1,7 @@
 // Central tenant resolution — production mode (no demo fallback).
 import { headers } from 'next/headers'
 import { prisma } from './prisma'
+import { withTenant } from './tenant-context'
 import { getServerSession } from 'next-auth'
 import { authOptions } from './auth'
 
@@ -28,9 +29,54 @@ export async function getAuthenticatedBusinessId(): Promise<string | null> {
  * Any explicitly configured but invalid TENANT_MODE fails closed (the public
  * site is unavailable rather than accidentally binding to the wrong tenant).
  */
+/**
+ * How the public tenant is identified.
+ *
+ * `prisma` (default) reads `Business` directly, which is what every deployment does today
+ * because RLS is not enabled. `function` identifies the shop through the staged
+ * `app_public_business(slug)` resolver and then reads the full row inside that tenant's
+ * transaction, which is the only version that works once policies are enforced: an unbound
+ * `Business` read returns nothing, and a policy broad enough to allow it would be a bypass.
+ *
+ * The resolver returns an id and public fields only, so nothing private is exposed through a
+ * privileged function. Everything else is read afterwards, under the context it established.
+ */
+function publicResolverMode(): 'prisma' | 'function' {
+  const configured = process.env.TENANT_RESOLVER?.trim().toLowerCase()
+  if (configured === 'function') return 'function'
+  if (configured && configured !== 'prisma') {
+    // An explicit but unknown value is a configuration mistake. Falling back silently would
+    // hide it, so the deployment refuses to guess: no tenant is resolved.
+    return 'invalid' as unknown as 'prisma'
+  }
+  return 'prisma'
+}
+
+/** Read the shop by slug through the staged resolver, then under its own tenant context. */
+async function businessBySlug(slug: string) {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`SELECT id FROM app_public_business(${slug})`.catch(() => [])
+  const id = rows[0]?.id
+  if (!id) return null
+  return withTenant(id, (tx) => tx.business.findUnique({ where: { id } })).catch(() => null)
+}
+
+/** Read the shop by the id this deployment is configured with, under its own tenant context. */
+async function businessById(businessId: string) {
+  return withTenant(businessId, (tx) => tx.business.findUnique({ where: { id: businessId } })).catch(() => null)
+}
+
 export async function resolvePublicBusiness() {
   const configuredMode = process.env.TENANT_MODE?.trim().toLowerCase()
   if (configuredMode && configuredMode !== 'single' && configuredMode !== 'multi') return null
+  if ((publicResolverMode() as string) === 'invalid') return null
+
+  const resolver = publicResolverMode()
+  const bySlug = resolver === 'function'
+    ? businessBySlug
+    : (slug: string) => prisma.business.findUnique({ where: { slug } }).catch(() => null)
+  const byId = resolver === 'function'
+    ? businessById
+    : (id: string) => prisma.business.findUnique({ where: { id } }).catch(() => null)
 
   const h = await headers()
   const host = h.get('x-forwarded-host') ?? h.get('host')
@@ -38,24 +84,24 @@ export async function resolvePublicBusiness() {
 
   if (configuredMode === 'multi') {
     if (!hostname) return null
-    return prisma.business.findUnique({ where: { slug: hostname } }).catch(() => null)
+    return bySlug(hostname)
   }
 
   if (configuredMode === 'single') {
     const configuredBusinessId = process.env.SINGLE_BUSINESS_ID?.trim()
     if (!configuredBusinessId) return null
-    return prisma.business.findUnique({ where: { id: configuredBusinessId } }).catch(() => null)
+    return byId(configuredBusinessId)
   }
 
   // TENANT_MODE unset — zero-config single-shop resolution.
   if (hostname) {
-    const byHost = await prisma.business.findUnique({ where: { slug: hostname } }).catch(() => null)
+    const byHost = await bySlug(hostname)
     if (byHost) return byHost
   }
 
   const configuredBusinessId = process.env.SINGLE_BUSINESS_ID?.trim()
   if (configuredBusinessId) {
-    return prisma.business.findUnique({ where: { id: configuredBusinessId } }).catch(() => null)
+    return byId(configuredBusinessId)
   }
 
   // Single-shop deployments host on a domain that will not match any business
@@ -63,6 +109,12 @@ export async function resolvePublicBusiness() {
   // SINGLE_BUSINESS_ID set yet. Falling back to the sole business keeps the
   // public customer website reachable right after onboarding instead of
   // showing "Shop Coming Soon" while one exists.
+  //
+  // This fallback needs to count every shop, which is precisely the read a tenant
+  // policy refuses without a context. It therefore only exists in `prisma` mode; a
+  // deployment running with the resolver sets SINGLE_BUSINESS_ID, which the plan in
+  // docs/RLS-STAGING-PLAN.md requires before RLS is enabled.
+  if (resolver === 'function') return null
   const businessCount = await prisma.business.count().catch(() => 0)
   if (businessCount === 1) {
     const [sole] = await prisma.business.findMany({ take: 1 }).catch(() => [])

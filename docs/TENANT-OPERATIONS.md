@@ -19,7 +19,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | Measure | Count |
 | --- | --- |
 | Files performing database operations | 136 |
-| Operations (Prisma calls and raw SQL) | 863 |
+| Operations (Prisma calls and raw SQL) | 864 |
 | Scoped: a tenant key appears in a where clause or a write | 109 |
 | Contextual: takes a tenant id or a transaction client from its caller | 2 |
 | Global by review, with a recorded justification | 25 |
@@ -161,7 +161,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/lib/session-registry.ts` | 6 | 0 | userSession | global (reviewed) |
 | `src/lib/shop-reset.ts` | 31 | 0 | appointment, availabilityOverride, barber, barberRewardProgram, +20 | scoped |
 | `src/lib/tenant-context.ts` | 0 | 4 | — | contextual |
-| `src/lib/tenant.ts` | 8 | 0 | business | scoped |
+| `src/lib/tenant.ts` | 8 | 1 | business | scoped |
 | `src/lib/time-clock.ts` | 23 | 1 | barber, barberTimeClockAccess, timeClockBreak, timeClockEntry, +2 | scoped |
 | `src/lib/two-factor-enrollment.ts` | 11 | 0 | twoFactorRecoveryCode, user | global (reviewed) |
 | `src/lib/website-content.ts` | 2 | 0 | websiteContent | scoped |

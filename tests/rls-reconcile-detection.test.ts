@@ -150,6 +150,25 @@ const base = {
     ],
   })
   ok('a permissive allow-all policy is reported', checks(findings).has('permissive_policy'))
+
+  // The regression this suite exists to prevent, from the other side: a correct policy mentions
+  // `true` because `current_setting(..., true)` takes a missing_ok argument, and a substring
+  // search for the word flagged every one of them. On a fully applied staging database that was
+  // 94 errors and an `--enforce` gate that could never pass.
+  {
+    const findings = compare({ ...base, tables: [
+      table({ table: 'Appointment', policies: [{ name: 'tenant_isolation', permissive: true, cmd: 'ALL', qual: BUSINESS_QUAL, withCheck: BUSINESS_QUAL }] }),
+      table({ table: 'OrganizationLocation', policies: [{ name: 'organization_isolation', permissive: true, cmd: 'ALL', qual: BUSINESS_QUAL, withCheck: BUSINESS_QUAL }] }),
+    ] })
+    ok('a policy that merely mentions the word true is not called permissive', !checks(findings).has('permissive_policy'))
+  }
+  {
+    const findings = compare({ ...base, tables: [
+      table({ table: 'Appointment', policies: [{ name: 'tenant_isolation', permissive: true, cmd: 'ALL', qual: ' ( 1 = 1 ) ', withCheck: 'true' }] }),
+      table({ table: 'OrganizationLocation', policies: [{ name: 'organization_isolation', permissive: false, cmd: 'ALL', qual: BUSINESS_QUAL, withCheck: BUSINESS_QUAL }] }),
+    ] })
+    ok('a genuinely unconditional policy is still reported', checks(findings).has('permissive_policy'))
+  }
 }
 
 {

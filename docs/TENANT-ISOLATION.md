@@ -80,6 +80,22 @@ boundary and no recorded reason, so a new service cannot quietly become the next
 `tests/tenant-operations.test.ts` pins the classifier's decisions and checks that every recorded
 reason still points at a file that exists, so a stale justification cannot outlive its code.
 
+## Public tenant resolution under policies
+
+`src/lib/tenant.ts` identifies the shop a public request belongs to. With RLS enforced, an
+unbound `Business` read returns nothing, so the identification is split in two: the staged
+`app_public_business(slug)` function answers which shop owns a hostname, returning an id and public
+fields only, and the full row is then read inside that shop's transaction. `TENANT_RESOLVER=function`
+selects this; the default stays the direct read every deployment uses today, because RLS is not
+enabled yet. The sole-business fallback is refused in resolver mode for the honest reason: it counts
+every shop, which is exactly the read a tenant policy forbids without a context, so a deployment
+running the resolver must configure `SINGLE_BUSINESS_ID`.
+
+Every routing path is preserved: custom domain, subdomain, configured business id, zero-config
+hostname-first lookup, and the single-shop fallback where it is legal. `tests/tenant-resolver.test.ts`
+pins the integration, and `tests/rls-enforcement.test.ts` exercises the two-step read against a
+database with policies applied and the restricted role connected.
+
 ## Platform owner role
 
 `PLATFORM_OWNER` accounts are business-independent and administer

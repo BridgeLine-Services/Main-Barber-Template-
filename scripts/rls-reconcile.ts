@@ -72,6 +72,19 @@ const BUSINESS_SETTING = 'app.current_business_id'
 const ORGANIZATION_SETTING = 'app.current_organization_id'
 
 /** Read the policy arrays the staged SQL builds, so the expectation comes from the same text that applies it. */
+/**
+ * A policy is unconditional when its expression is literally true, not when it merely contains
+ * the word. `current_setting('app.current_business_id', true)` carries a `true` argument (the
+ * missing_ok flag), so a substring search flagged every correctly written tenant policy as a
+ * permissive one and made `--enforce` useless: 94 errors on a database where the adversarial
+ * suites pass. Only a whole expression that evaluates to true is unconditional.
+ */
+function isUnconditional(expression: string | null): boolean {
+  if (!expression) return false
+  const normalized = expression.trim().replace(/^\(([\s\S]*)\)$/, '$1').replace(/\s+/g, '').toLowerCase()
+  return normalized === 'true' || normalized === '1=1' || normalized === '(1=1)'
+}
+
 export function expectedFromSql(sql: string, models: Array<{ model: string; classification: string }>): ExpectedProtection[] {
   const arrayOf = (name: string): string[] => {
     const contents = sql.match(new RegExp(`${name} TEXT\\[\\] := ARRAY\\[([\\s\\S]*?)\\];`))?.[1] ?? ''
@@ -177,7 +190,7 @@ export function compare(input: {
         })
       }
     }
-    const permissive = have.policies.filter((row) => row.permissive && /true/i.test(`${row.qual ?? ''}${row.withCheck ?? ''}`))
+    const permissive = have.policies.filter((row) => row.permissive && (isUnconditional(row.qual) || isUnconditional(row.withCheck)))
     if (permissive.length > 0) {
       add({
         check: 'permissive_policy', severity: 'error', model: want.model, table: want.table,
