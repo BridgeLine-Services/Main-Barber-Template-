@@ -29,6 +29,7 @@ or database. The pull-request matrix makes the disposable PostgreSQL run mandato
 | Claim | Evidence / state |
 |---|---|
 | Model classification | `scripts/rls-plan.ts --check`; static comparison in `tests/rls-reconciliation.test.ts` |
+| Catalog protection | `scripts/rls-reconcile.ts` compares every expected table against the catalog, including RLS-disabled tables the earlier version skipped; `tests/rls-reconcile-detection.test.ts` pins each detection |
 | Dual-key policy shape | Static reconciliation asserts both settings in `USING` and `WITH CHECK`; disposable harness tests both matching and mismatched boundaries |
 | Transaction-local context | `tests/rls-staging.test.ts` covers business, organization, combined, nested, concurrent, commit, and rollback context behavior |
 | PostgreSQL policy execution | Harness is required in the PR matrix; local execution skipped because `psql`/PostgreSQL are unavailable |

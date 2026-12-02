@@ -247,8 +247,22 @@ RLS_RECONCILIATION_DATABASE_URL=<verified-staging-url> npm run db:rls-reconcile
 RLS_RECONCILIATION_DATABASE_URL=<verified-staging-url> npm run db:rls-reconcile -- --enforce
 ```
 
-It reports tables with RLS enabled but missing `FORCE` or all policies. It does not emit generic
-SQL because business, organization, and indirect policies require different keys. The static
+It compares the complete expected inventory against the catalog: every model the planner
+scopes, plus every table the staged SQL names. It reports a missing table, RLS disabled, `FORCE`
+disabled, a missing policy, a policy that reads the wrong setting, a policy without `WITH CHECK`,
+a permissive policy that would short-circuit isolation, a protected table owned by the runtime
+role, a runtime role that is a superuser or holds `BYPASSRLS` or is a member of
+`barber_platform`, missing runtime grants, and default privileges granted to `PUBLIC`. `--json`
+emits the same findings as a machine-readable report with model, table, expected protection,
+actual protection, severity and remediation; `--enforce` exits non-zero when any error remains.
+
+The earlier version of this command queried only tables whose RLS was already enabled, so a
+tenant table with RLS switched off never appeared and a clean report did not mean the database
+was protected. `tests/rls-reconcile-detection.test.ts` now pins each of those detections, and
+`expectedFromSql()` derives the expectation from `prisma/rls/production-rls.sql` itself rather
+than a second hand-maintained list, so the tool and the staged policy cannot drift apart quietly.
+It does not emit generic SQL because business, organization, and indirect policies require
+different keys. The static
 `tests/rls-reconciliation.test.ts` now verifies model-to-policy coverage and preserves the rule
 that migrations do not enable policies. The explicit live check requires all gift-card policies
 to be forced in the disposable/staging database.
