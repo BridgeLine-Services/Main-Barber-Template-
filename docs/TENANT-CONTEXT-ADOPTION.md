@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 9 | opens or joins a tenant transaction itself |
+| Calls a context helper | 11 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 101 | filters by tenant, runs on the global client |
+| Filter only | 99 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -30,9 +30,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 | --- | --- | --- |
 | `src/lib/memberships.ts` | 38 | customer, membership, membershipPlan, membershipSettings, membershipUsage, +1 |
 | `src/lib/ecommerce.ts` | 26 | business, ecommerceSettings, orderItem, payment, product, +1 |
-| `src/lib/analytics.ts` | 18 | appointment, business, customer, payment |
 | `src/lib/organization/report-query.ts` | 14 | appointment, barber, businessExpense, businessExpenseSettings, commissionEntry, +5 |
-| `src/lib/payroll.ts` | 14 | barber, business, commissionEntry, payment, payrollReport, +3 |
 | `src/lib/payments/providers/stripe.ts` | 9 | payment |
 | `src/lib/payments/providers/in-person.ts` | 7 | payment |
 | `src/lib/organization/scheduled-report.ts` | 4 | organizationConfigAudit, organizationLocation, organizationReportingConfiguration |
@@ -135,10 +133,12 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/app/(dashboard)/dashboard/appointments/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/organization/franchise-agreements/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/page.tsx` (helper)
+- `src/lib/analytics.ts` (helper)
 - `src/lib/commissions.ts` (helper)
 - `src/lib/gift-cards.ts` (helper)
 - `src/lib/growth/referral-ledger.ts` (helper)
 - `src/lib/payments/pos.ts` (helper)
+- `src/lib/payroll.ts` (helper)
 - `src/lib/tenant-context.ts` (helper)
 - `src/lib/tenant.ts` (helper)
 - `src/lib/notifications.ts` (threaded)

@@ -30,6 +30,7 @@
  * Postgres RLS; this keeps application reads scoped too).
  */
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import {
   startOfWeekUtc,
   buildHoursReport,
@@ -62,9 +63,13 @@ export class PayrollError extends Error {
 
 /** Shop-level settings, lazily created with the safe defaults (OFF). */
 export async function getPayrollSettings(businessId: string): Promise<PayrollSettings> {
-  const existing = await prisma.payrollSettings.findUnique({ where: { businessId } })
-  if (existing) return existing
-  return prisma.payrollSettings.create({ data: { businessId } })
+  // The lazy default is a read-then-create, so both statements share one tenant transaction:
+  // split across two, a policy would let the read miss and the create collide.
+  return withTenant(businessId, async (tx) => {
+    const existing = await tx.payrollSettings.findUnique({ where: { businessId } })
+    if (existing) return existing
+    return tx.payrollSettings.create({ data: { businessId } })
+  })
 }
 
 /** Shop-wide payroll reporting is OWNER authority. */
