@@ -9,6 +9,8 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import { withOrganization } from '@/lib/tenant-context'
+import type { Prisma } from '@prisma/client'
 import { normaliseRole, type Capability, type OrgRole, can } from './capabilities'
 
 export interface OrgContext {
@@ -71,23 +73,81 @@ export function locationsWithEffectiveAssignments(
     .map((location) => location.businessId)
 }
 
+/**
+ * How the first membership is discovered.
+ *
+ * With RLS enforced, `organizationMember.findMany({ where: { userId } })` returns nothing: the
+ * caller has no organization context yet, and the policy refuses to invent one. The staged
+ * `app_organization_memberships(userId)` function answers exactly one question, for exactly one
+ * user id, and returns organization ids and membership columns only. The full membership row,
+ * with its regions, allRegions flag and organization name, is then read inside that
+ * organization's transaction.
+ *
+ * `prisma` (default) keeps today's single read, which is what every deployment without RLS uses.
+ */
+function organizationResolverMode(): 'prisma' | 'function' {
+  const configured = process.env.TENANT_RESOLVER?.trim().toLowerCase()
+  if (configured === 'function') return 'function'
+  return 'prisma'
+}
+
+/** Candidate organization ids for a user, from the narrow bootstrap function. */
+async function bootstrapOrganizationIds(userId: string): Promise<string[]> {
+  const rows = await prisma
+    .$queryRaw<Array<{ organizationId: string }>>`SELECT "organizationId" FROM app_organization_memberships(${userId})`
+    .catch(() => [] as Array<{ organizationId: string }>)
+  return rows.map((row) => row.organizationId)
+}
+
+/**
+ * Load the full membership inside the organization it belongs to, so the row is read under the
+ * boundary the policy expects. The earliest active membership wins, as it does in the direct read.
+ */
+async function firstActiveMembership(
+  userId: string,
+  organizationIds: string[],
+): Promise<Prisma.OrganizationMemberGetPayload<{ include: { organization: true } }> | null> {
+  const loaded: Array<Prisma.OrganizationMemberGetPayload<{ include: { organization: true } }>> = []
+  for (const organizationId of organizationIds) {
+    const membership = await withOrganization(organizationId, (tx) => tx.organizationMember.findFirst({
+      where: { userId, organizationId, status: 'ACTIVE' },
+      include: { organization: true },
+      orderBy: { createdAt: 'asc' },
+    })).catch(() => null)
+    if (membership && membership.organization.deactivatedAt === null) loaded.push(membership)
+  }
+  loaded.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+  return loaded[0] ?? null
+}
+
 export async function resolveOrganizationContext(userId: string | null | undefined): Promise<OrgContextResult> {
   if (!userId) return { ok: false, context: null, reason: 'no-membership', message: FAILURE_MESSAGE['no-membership'] }
 
-  let memberships
+  const resolver = organizationResolverMode()
+  type MembershipWithOrganization = Prisma.OrganizationMemberGetPayload<{ include: { organization: true } }>
+  let active: MembershipWithOrganization | null = null
   try {
-    memberships = await prisma.organizationMember.findMany({
-      where: { userId },
-      include: { organization: true },
-      orderBy: { createdAt: 'asc' },
-    })
+    if (resolver === 'function') {
+      const organizationIds = await bootstrapOrganizationIds(userId)
+      if (organizationIds.length === 0) {
+        return { ok: false, context: null, reason: 'no-membership', message: FAILURE_MESSAGE['no-membership'] }
+      }
+      active = await firstActiveMembership(userId, organizationIds)
+    } else {
+      const memberships = await prisma.organizationMember.findMany({
+        where: { userId },
+        include: { organization: true },
+        orderBy: { createdAt: 'asc' },
+      })
+      if (memberships.length === 0) {
+        return { ok: false, context: null, reason: 'no-membership', message: FAILURE_MESSAGE['no-membership'] }
+      }
+      active = memberships.find((m) => m.status === 'ACTIVE' && m.organization.deactivatedAt === null) ?? null
+    }
   } catch {
     return { ok: false, context: null, reason: 'read-failed', message: FAILURE_MESSAGE['read-failed'] }
   }
 
-  if (memberships.length === 0) return { ok: false, context: null, reason: 'no-membership', message: FAILURE_MESSAGE['no-membership'] }
-
-  const active = memberships.find((m) => m.status === 'ACTIVE' && m.organization.deactivatedAt === null)
   if (!active) return { ok: false, context: null, reason: 'suspended', message: FAILURE_MESSAGE.suspended }
 
   const role = normaliseRole(active.role)
@@ -96,16 +156,15 @@ export async function resolveOrganizationContext(userId: string | null | undefin
   // The membership lookup above was guarded; these three lookups were not, so a
   // database error here could hand a caller a partially resolved context. Every
   // failure now returns the same controlled, fail-closed result.
-  let visible: Array<{ businessId: string; region: string | null; status: string }>
-  let homeBusinessId: string | null
-  try {
-    const locations = await prisma.organizationLocation.findMany({
+  const loadScope = async (db: Prisma.TransactionClient | typeof prisma) => {
+    let visible: Array<{ businessId: string; region: string | null; status: string }>
+    const locations = await db.organizationLocation.findMany({
       where: { organizationId: active.organizationId },
       select: { businessId: true, region: true, status: true },
     })
 
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { businessId: true } })
-    homeBusinessId = user?.businessId ?? null
+    const user = await db.user.findUnique({ where: { id: userId }, select: { businessId: true } })
+    const homeBusinessId: string | null = user?.businessId ?? null
 
     visible = locations.filter((l) => l.status !== 'closed')
     if (role === 'REGIONAL_MANAGER') {
@@ -127,7 +186,7 @@ export async function resolveOrganizationContext(userId: string | null | undefin
     // owners may operate several assigned franchises; their home shop is not the whole scope.
     if (role === 'FRANCHISE_OWNER' || role === 'REGIONAL_MANAGER' || role === 'BARBER' || role === 'LOCATION_MANAGER') {
       const now = new Date()
-      const assignments = await prisma.staffLocationAssignment.findMany({
+      const assignments = await db.staffLocationAssignment.findMany({
         where: { organizationId: active.organizationId, userId },
         select: { businessId: true, effectiveFrom: true, effectiveTo: true },
       })
@@ -137,6 +196,20 @@ export async function resolveOrganizationContext(userId: string | null | undefin
       visible = locationsWithEffectiveAssignments(locations, visible.map((location) => location.businessId), assignments, now)
         .map((businessId) => locations.find((location) => location.businessId === businessId)!)
     }
+    return { visible, homeBusinessId }
+  }
+
+  let visible: Array<{ businessId: string; region: string | null; status: string }> = []
+  let homeBusinessId: string | null = null
+  try {
+    // Organization rows are read under the organization boundary the membership established, so
+    // the same code works with policies enforced. The direct path is kept for deployments that
+    // have not switched the resolver on.
+    const scope = resolver === 'function'
+      ? await withOrganization(active.organizationId, loadScope)
+      : await loadScope(prisma)
+    visible = scope.visible
+    homeBusinessId = scope.homeBusinessId
   } catch {
     return { ok: false, context: null, reason: 'read-failed', message: FAILURE_MESSAGE['read-failed'] }
   }

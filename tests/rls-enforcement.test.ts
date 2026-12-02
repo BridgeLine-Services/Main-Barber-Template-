@@ -799,6 +799,20 @@ async function main() {
     const crossRead = psqlApp(`SELECT count(*) FROM app_organization_memberships('${FIXTURES.organizations[0].userId}') WHERE "organizationId" = '${organizationB.id}'`)
     assert(crossRead === '0', 'the membership lookup cannot be widened to another organization')
 
+    // The bootstrap answer is only an id; the row the resolver actually uses is read under the
+    // organization that answer established, and that is the integration the application performs.
+    const membershipRow = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_organization_id = '${organizationA.id}';
+       SELECT "userId" || ':' || role || ':' || status FROM "OrganizationMember"; COMMIT;`,
+    )
+    assert(membershipRow === `${FIXTURES.organizations[0].userId}:ORGANIZATION_OWNER:ACTIVE`,
+      `the full membership row is readable once its organization context exists (got "${membershipRow}")`)
+    const foreignMembership = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_organization_id = '${organizationA.id}';
+       SELECT count(*) FROM "OrganizationMember" WHERE "organizationId" = '${organizationB.id}'; COMMIT;`,
+    )
+    assert(foreignMembership === '0', 'the membership read cannot reach the other organization')
+
     // The privilege itself must stay narrow: no public execution, and the runtime role cannot
     // hand it to anyone, alter it, or read the underlying tables without a context.
     const publicExecute = psql(adminUrl(scratch), `SELECT has_function_privilege('public', 'app_public_business(text)', 'EXECUTE')::text`)

@@ -47,6 +47,16 @@ ok('the authenticated tenant comes from the session, not the URL', /getAuthentic
 ok('the configured business id still throws a clear error when missing', /SINGLE_BUSINESS_ID is not configured or does not match a business/.test(source))
 ok('a deactivated shop is still detected', /isPublicBusinessDeactivated[\s\S]*?deactivatedAt/.test(source))
 
+console.log('--- organization bootstrap uses the narrow function, then its own context ---')
+const resolveSource = readFileSync(join(root, 'src/lib/organization/resolve.ts'), 'utf8')
+ok('the bootstrap lookup is the staged function, not a table scan', /app_organization_memberships\(\$\{userId\}\)/.test(resolveSource))
+ok('the user id is bound, never interpolated', !/app_organization_memberships\('\$\{/.test(resolveSource))
+ok('the full membership row is read inside its organization transaction', /withOrganization\(organizationId, \(tx\) => tx\.organizationMember\.findFirst/.test(resolveSource))
+ok('the location scope is read under the organization boundary', /withOrganization\(active\.organizationId, loadScope\)/.test(resolveSource))
+ok('the direct path is kept for deployments without RLS', /: await loadScope\(prisma\)/.test(resolveSource))
+ok('an empty bootstrap answer is a no-membership, not a crash', /organizationIds\.length === 0[\s\S]*?'no-membership'/.test(resolveSource))
+ok('a suspended membership is still distinguished', /reason: 'suspended'/.test(resolveSource))
+
 if (failures.length > 0) {
   console.error(`\nTenant resolver: ${passed} passed, ${failures.length} failed`)
   for (const failure of failures) console.error('  FAIL ' + failure)

@@ -19,7 +19,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | Measure | Count |
 | --- | --- |
 | Files performing database operations | 136 |
-| Operations (Prisma calls and raw SQL) | 864 |
+| Operations (Prisma calls and raw SQL) | 863 |
 | Scoped: a tenant key appears in a where clause or a write | 109 |
 | Contextual: takes a tenant id or a transaction client from its caller | 2 |
 | Global by review, with a recorded justification | 25 |
@@ -140,7 +140,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/lib/organization/invitations.ts` | 17 | 0 | auditLog, notificationLog, organizationInvitation, organizationMember, +1 | scoped |
 | `src/lib/organization/location-service.ts` | 27 | 0 | appointment, barber, business, commissionEntry, +8 | scoped |
 | `src/lib/organization/report-query.ts` | 14 | 0 | appointment, barber, businessExpense, businessExpenseSettings, +6 | scoped |
-| `src/lib/organization/resolve.ts` | 4 | 0 | organizationLocation, organizationMember, staffLocationAssignment, user | scoped |
+| `src/lib/organization/resolve.ts` | 2 | 1 | organizationMember | scoped |
 | `src/lib/organization/scheduled-report.ts` | 4 | 0 | organizationConfigAudit, organizationLocation, organizationReportingConfiguration | scoped |
 | `src/lib/organization/service-template-service.ts` | 6 | 0 | organizationConfigAudit, organizationServiceTemplate | scoped |
 | `src/lib/organization/staff-sms-consent.ts` | 10 | 0 | organizationLocation, organizationMember, staffLocationAssignment, staffSmsConsent, +1 | scoped |

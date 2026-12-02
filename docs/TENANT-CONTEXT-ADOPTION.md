@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 11 | opens or joins a tenant transaction itself |
+| Calls a context helper | 12 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 99 | filters by tenant, runs on the global client |
+| Filter only | 98 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -78,7 +78,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/before-after/page.tsx` | 4 | barber, beforeAfterPair, mediaAsset, service |
 | `src/lib/customer-link.ts` | 4 | auditLog, customer, user |
 | `src/lib/organization/announcement-channels.ts` | 4 | business, organizationMember, staffLocationAssignment, user |
-| `src/lib/organization/resolve.ts` | 4 | organizationLocation, organizationMember, staffLocationAssignment, user |
 | `src/lib/retention-dashboard.ts` | 4 | appointment |
 | `src/app/(customer)/queue/[id]/page.tsx` | 3 | barber, waitlistEntry |
 | `src/app/(customer)/reviews/page.tsx` | 3 | review, websiteContent |
@@ -137,6 +136,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/commissions.ts` (helper)
 - `src/lib/gift-cards.ts` (helper)
 - `src/lib/growth/referral-ledger.ts` (helper)
+- `src/lib/organization/resolve.ts` (helper)
 - `src/lib/payments/pos.ts` (helper)
 - `src/lib/payroll.ts` (helper)
 - `src/lib/tenant-context.ts` (helper)
