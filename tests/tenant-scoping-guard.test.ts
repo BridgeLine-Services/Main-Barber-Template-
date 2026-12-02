@@ -39,6 +39,7 @@ const IDENTITY_HELPERS = [
 const BODY_TARGET_ALLOWED: Record<string, string> = {
   'organization/assignments/route.ts': 'the businessId is the location being assigned; authorized through resolveOrganizationContext and can()',
   'organization/pricing-requests/route.ts': 'the businessId is the location being priced; authorized through resolveOrganizationContext and can()',
+  'organization/franchise-agreements/route.ts': 'the businessId is the location the agreement is written against; it must appear in context.locationBusinessIds, and the write runs inside withTenantAndOrganization for that same pair',
   'ownership-transfer/route.ts': 'only read for a PLATFORM_OWNER initiated transfer; every other actor is scoped to their session business',
 }
 
