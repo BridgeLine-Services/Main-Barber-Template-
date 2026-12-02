@@ -262,6 +262,20 @@ export const ENV_REGISTRY: EnvVarSpec[] = [
     howToObtain: 'single for a dedicated shop deployment.', howToFix: 'Optional; defaults to sensible single-shop behaviour.',
   },
   {
+    name: 'STAGING_DATABASE_URL', description: 'Staging database used by the verification procedure', category: 'TENANT_CONFIGURATION',
+    secret: true, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'runtime',
+    connectivityTestable: false,
+    howToObtain: 'The staging database connection string from whoever provisions it.',
+    howToFix: 'Only needed to run npm run staging:verify; never set it to production.',
+  },
+  {
+    name: 'STAGING_ALLOW_PRODUCTION', description: 'Explicit override when a staging database has a production-looking name', category: 'TENANT_CONFIGURATION',
+    secret: false, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'runtime',
+    format: 'enum', enumValues: ['yes'], connectivityTestable: false,
+    howToObtain: 'Set by a human who has confirmed the target really is staging.',
+    howToFix: 'Leave unset; the verification procedure refuses production-looking targets without it.',
+  },
+  {
     name: 'TENANT_RESOLVER', description: 'How the public tenant is identified: direct read or the RLS-safe resolver', category: 'TENANT_CONFIGURATION',
     secret: false, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'runtime',
     format: 'enum', enumValues: ['prisma', 'function'], connectivityTestable: false,
