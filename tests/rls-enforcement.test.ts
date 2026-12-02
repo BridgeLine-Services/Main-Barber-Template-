@@ -430,6 +430,9 @@ function seedFixtures(target: string) {
 
       INSERT INTO "Appointment" (id, "confirmationNumber", "customerAccessToken", "businessId", "customerId", "barberId", "serviceId", "startTime", "endTime", "createdAt", "updatedAt")
       VALUES ('${tenant.appointment}', 'RLSTEST${suffix.toUpperCase()}', 'rls-test-token-${suffix}-${'0'.repeat(24)}', '${tenant.id}', '${tenant.customer}', '${tenant.barber}', '${tenant.service}', now() + interval '1 day', now() + interval '1 day 30 minutes', now(), now());
+
+      INSERT INTO "Payment" (id, "businessId", "appointmentId", "customerId", "barberId", kind, method, provider, amount, "taxAmount", "refundedAmount", currency, status, "createdAt", "updatedAt")
+      VALUES ('rls_test_pay_${suffix}', '${tenant.id}', '${tenant.appointment}', '${tenant.customer}', '${tenant.barber}', 'CHARGE', 'CASH', 'in_person', ${suffix === 'a' ? 100 : 200}, 0, 0, 'USD', 'SUCCEEDED', now(), now());
       `,
     )
   }
@@ -440,6 +443,9 @@ function seedFixtures(target: string) {
       `
       INSERT INTO "Organization" (id, name, slug, "createdAt", "updatedAt")
       VALUES ('${organization.id}', '${organization.name}', '${organization.slug}', now(), now());
+
+      INSERT INTO "OrganizationMember" (id, "organizationId", "userId", role, status, "allRegions", "createdAt", "updatedAt")
+      VALUES ('rls_test_member_${organization.id.slice(-1)}', '${organization.id}', '${organization.userId}', 'ORGANIZATION_OWNER', 'ACTIVE', false, now(), now());
 
       INSERT INTO "OrganizationLocation" (id, "organizationId", "businessId", status, "createdAt", "updatedAt")
       VALUES ('${organization.locationId}', '${organization.id}', '${organization.businessId}', 'active', now(), now());
@@ -593,6 +599,9 @@ function main() {
     assert(adminRole === ADMIN_USER, `the administrative session is running as ${ADMIN_USER} (got "${adminRole}")`)
 
     psqlFile(adminUrl(scratch), 'prisma/rls/production-rls.sql')
+    // Stage 3: the two bootstrap lookups. They are the only SECURITY DEFINER objects in the
+    // deployment, so they are applied here and attacked below like any other boundary.
+    psqlFile(adminUrl(scratch), 'prisma/rls/bootstrap-functions.sql')
 
     // Proof the two connections are genuinely different roles, not the same
     // superuser wearing two hats: this is the whole point of the test.
@@ -745,6 +754,37 @@ function main() {
     assert(failedTx === '0', `a failed transaction leaves no tenant context behind (saw ${failedTx})`)
     assert(failedTx === '0', 'a failed transaction leaves no tenant context behind')
 
+    console.log('\n8b. The bootstrap lookups resolve one row and refuse everything else')
+    // A public visitor has no tenant context yet. The function is the only way to learn which
+    // shop the hostname belongs to, so it must answer exactly that question and nothing more.
+    const publicLookup = psqlApp(`SELECT id || ':' || slug FROM app_public_business('rls-test-tenant-a')`)
+    assert(publicLookup === `${tenantA}:rls-test-tenant-a`, `the public lookup resolves the shop for its slug (got "${publicLookup}")`)
+    const publicMiss = psqlApp(`SELECT count(*) FROM app_public_business('no-such-shop')`)
+    assert(publicMiss === '0', `an unknown slug resolves to nothing rather than the first shop (got ${publicMiss})`)
+    const publicInjection = psqlApp(`SELECT count(*) FROM app_public_business('x'' OR ''1''=''1')`)
+    assert(publicInjection === '0', 'a quoted slug is a value, not a predicate')
+
+    // Organization bootstrap: a member learns their own membership and no one else's.
+    const ownMembership = psqlApp(`SELECT "organizationId" FROM app_organization_memberships('${FIXTURES.organizations[0].userId}')`)
+    assert(ownMembership === organizationA.id, `a member resolves their own organization (got "${ownMembership}")`)
+    const otherMembership = psqlApp(`SELECT "organizationId" FROM app_organization_memberships('${FIXTURES.organizations[1].userId}')`)
+    assert(otherMembership === organizationB.id, 'a different user resolves a different organization')
+    const forgedUser = psqlApp(`SELECT count(*) FROM app_organization_memberships('rls_test_user_does_not_exist')`)
+    assert(forgedUser === '0', 'an unknown user resolves no organization at all')
+    const crossRead = psqlApp(`SELECT count(*) FROM app_organization_memberships('${FIXTURES.organizations[0].userId}') WHERE "organizationId" = '${organizationB.id}'`)
+    assert(crossRead === '0', 'the membership lookup cannot be widened to another organization')
+
+    // The privilege itself must stay narrow: no public execution, and the runtime role cannot
+    // hand it to anyone, alter it, or read the underlying tables without a context.
+    const publicExecute = psql(adminUrl(scratch), `SELECT has_function_privilege('public', 'app_public_business(text)', 'EXECUTE')::text`)
+    assert(publicExecute === 'false', 'PUBLIC cannot execute the public lookup')
+    const publicMembershipExecute = psql(adminUrl(scratch), `SELECT has_function_privilege('public', 'app_organization_memberships(text)', 'EXECUTE')::text`)
+    assert(publicMembershipExecute === 'false', 'PUBLIC cannot execute the membership lookup')
+    const appExecute = psql(adminUrl(scratch), `SELECT has_function_privilege('${APP_USER}', 'app_public_business(text)', 'EXECUTE')::text`)
+    assert(appExecute === 'true', 'the runtime role can execute the public lookup it needs')
+    const withoutContext = psqlApp(`SELECT count(*) FROM "Business"`)
+    assert(withoutContext === '0', `the lookup does not double as a general Business reader (got ${withoutContext})`)
+
     console.log('\n9. The runtime role cannot change the schema')
     const ddlError = psqlExpectFailure(appUrl(scratch), 'CREATE TABLE rls_probe_ddl (id int)', true)
     assert(ddlError !== '', `${APP_USER} cannot create tables`)
@@ -774,6 +814,57 @@ function main() {
       `the dedicated platform role can see both synthetic tenants (${platformResult})`)
     const selfEscalation = psqlExpectFailure(appUrl(scratch), 'SET ROLE barber_platform', true)
     assert(selfEscalation !== '', 'barber_app cannot become a member of barber_platform')
+    console.log('\n11. A financial report cannot see another tenant\'s money')
+    const paymentA = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}';
+       SELECT count(*) || ':' || coalesce(sum(amount), 0)::text FROM "Payment"; COMMIT;`,
+    )
+    assert(paymentA === '1:100', `tenant A's takings are its own one payment of 100 (got ${paymentA})`)
+    const paymentB = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantB}';
+       SELECT count(*) || ':' || coalesce(sum(amount), 0)::text FROM "Payment"; COMMIT;`,
+    )
+    assert(paymentB === '1:200', `tenant B's takings are its own one payment of 200 (got ${paymentB})`)
+
+    // The shape a CSV export or an owner's revenue report uses: one query, no tenant filter,
+    // joined across the money tables. The policy is what keeps it to one shop.
+    const exportShape = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}';
+       SELECT coalesce(string_agg(p."businessId" || ':' || p.amount::text, ',' ORDER BY p."businessId"), '')
+         FROM "Payment" p
+         JOIN "Appointment" a ON a.id = p."appointmentId"
+         JOIN "Customer" c ON c.id = p."customerId"; COMMIT;`,
+    )
+    assert(exportShape === `${tenantA}:100`, `an unfiltered export query returns only tenant A (got "${exportShape}")`)
+
+    console.log('\n12. Raw SQL answers to the same policy as the ORM')
+    const rawForeign = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}';
+       SELECT count(*) FROM "Payment" WHERE "businessId" = '${tenantB}'; COMMIT;`,
+    )
+    assert(rawForeign === '0', `raw SQL naming the other tenant returns nothing (got ${rawForeign})`)
+    const rawAll = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}'; SELECT count(*) FROM "Payment"; COMMIT;`,
+    )
+    assert(rawAll === '1', `raw SQL with no filter is still limited to the bound tenant (got ${rawAll})`)
+    const rawFunction = psqlAppTx(
+      `BEGIN; SET LOCAL app.current_business_id = '${tenantA}';
+       SELECT count(*) FROM (SELECT * FROM "Payment" UNION ALL SELECT * FROM "Payment") doubled; COMMIT;`,
+    )
+    assert(rawFunction === '2', `a subquery cannot widen the boundary either (got ${rawFunction})`)
+
+    console.log('\n13. A rolled-back write leaves no row and no context')
+    const rollbackScript = `BEGIN; SET LOCAL app.current_business_id = '${tenantA}';
+       INSERT INTO "Payment" (id, "businessId", kind, method, provider, amount, currency, status, "createdAt", "updatedAt")
+       VALUES ('rls_test_pay_rollback', '${tenantA}', 'CHARGE', 'CASH', 'in_person', 999, 'USD', 'SUCCEEDED', now(), now());
+       ROLLBACK;
+       BEGIN; SET LOCAL app.current_business_id = '${tenantA}'; SELECT count(*) FROM "Payment"; COMMIT;`
+    // psql prints the INSERT status line before the SELECT result, so the answer is the last line.
+    const afterRollback = psqlAppScript(rollbackScript).split('\n').filter(Boolean).pop() ?? ''
+    assert(afterRollback === '1', `the rolled-back payment is gone (saw "${afterRollback}")`)
+    const rollbackLanded = psql(adminUrl(scratch), `SELECT count(*) FROM "Payment" WHERE id = 'rls_test_pay_rollback'`)
+    assert(rollbackLanded === '0', 'the refused transaction left no row behind, even for the owner')
+
   } finally {
     if (created) {
       try {

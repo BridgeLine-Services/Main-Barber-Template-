@@ -251,8 +251,12 @@ restricted to the caller's own active membership in an organization that has not
 Neither function creates a policy or changes a table.
 
 `tests/rls-bootstrap-functions.test.ts` checks every one of those properties in the file that would
-be applied. It cannot prove the functions return the right rows; that is a staging step, run after
-the role split is approved, and it is not claimed here.
+be applied. `tests/rls-enforcement.test.ts` now goes further: it applies stage 3 to its disposable
+database, connects as `barber_app` with no tenant context, and asserts that the public lookup
+resolves exactly the shop for the slug it was given (and nothing for an unknown or quoted slug),
+that a member resolves only their own organization, that an unknown user resolves none, and that
+`PUBLIC` holds no execute privilege on either function. The remaining staging step is the same one
+the role split has: running it against the deployment's own database, not a scratch copy.
 
 The report-only reconciliation command requires an explicit, verified target:
 
