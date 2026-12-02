@@ -102,8 +102,6 @@ CREATE INDEX "FranchiseAgreementDocument_organizationId_agreementId_uploadedAt_i
   ON "FranchiseAgreementDocument"("organizationId", "agreementId", "uploadedAt");
 CREATE UNIQUE INDEX "FranchiseAgreementVersion_agreementId_versionNumber_key"
   ON "FranchiseAgreementVersion"("agreementId", "versionNumber");
-CREATE UNIQUE INDEX "FranchiseAgreementVersion_organizationId_id_key"
-  ON "FranchiseAgreementVersion"("organizationId", "id");
 CREATE INDEX "FranchiseAgreementVersion_organizationId_agreementId_uploadedAt_idx"
   ON "FranchiseAgreementVersion"("organizationId", "agreementId", "uploadedAt");
 
