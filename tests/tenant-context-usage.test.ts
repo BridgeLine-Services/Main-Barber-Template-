@@ -93,10 +93,20 @@ ok(
 )
 
 const organizationResolver = readFileSync(join(root, 'src/lib/organization/resolve.ts'), 'utf8')
+// The home business is the shop the authenticated account belongs to, read from the user row
+// rather than from the request, and carried into the context the caller receives. The read moved
+// inside the organization scope loader when the resolver was wired to the bootstrap function, so
+// this pins the guarantee (read from the user row, returned with the scope, used in the context)
+// instead of the statement's position in the file.
 ok(
-  'the organization resolver assigns the authenticated home business to the returned context',
-  /let homeBusinessId: string \| null[\s\S]*?homeBusinessId = user\?\.businessId \?\? null/.test(organizationResolver)
-    && !/const homeBusinessId = user\?\.businessId/.test(organizationResolver),
+  'the organization resolver reads the authenticated home business from the user row',
+  /user\.findUnique\(\{ where: \{ id: userId \}, select: \{ businessId: true \} \}\)/.test(organizationResolver)
+    && /const homeBusinessId: string \| null = user\?\.businessId \?\? null/.test(organizationResolver),
+)
+ok(
+  'the home business is returned with the scope and carried into the context',
+  /return \{ visible, homeBusinessId \}/.test(organizationResolver)
+    && /homeBusinessId,/.test(organizationResolver),
 )
 
 // --- the two boundaries, and what each one refuses ------------------------
