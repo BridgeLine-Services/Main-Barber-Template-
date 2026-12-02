@@ -63,6 +63,23 @@ the wrong filter. Behavioural coverage for the high-risk paths lives in
 `tests/cross-tenant-matrix.test.ts`, `tests/tenant-isolation.test.ts`,
 `tests/organization-isolation.test.ts` and the per-route suites.
 
+## Database operations beneath the routes
+
+`src/app/api` is the layer where a request is authorized; it is not where the queries live. Most
+of the database work happens in `src/lib`, in server components, and in the scripts and workers
+that reach the database directly. A handler can authorize a request perfectly and still call a
+service that queries without a tenant boundary.
+
+`npm run tenant:operations` reads those files and writes `docs/TENANT-OPERATIONS.md`. The current
+reading of `main`: 136 files, 863 database operations. 109 files show a tenant key in a where
+clause or a write, 2 receive a tenant id or a transaction client from their caller, and 25 use the
+global client on purpose with a recorded reason. Zero are unreviewed.
+
+`npm run tenant:operations:check` fails when a file performs database work with no visible
+boundary and no recorded reason, so a new service cannot quietly become the next gap.
+`tests/tenant-operations.test.ts` pins the classifier's decisions and checks that every recorded
+reason still points at a file that exists, so a stale justification cannot outlive its code.
+
 ## Platform owner role
 
 `PLATFORM_OWNER` accounts are business-independent and administer
