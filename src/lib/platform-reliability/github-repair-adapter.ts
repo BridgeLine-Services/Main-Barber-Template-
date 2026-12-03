@@ -201,7 +201,10 @@ export function createGitHubRepairAdapter(
       const parsed = parseProposedChange(proposedChange)
       if ('error' in parsed) throw new Error(parsed.error)
 
-      const branch = `repair/${slug(intent.key)}-${now().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}`
+      // Digits only: a character class holding punctuation here was picked up by the CSS scanner
+      // as a class name and broke the production build, so this stays deliberately boring.
+      const stamp = now().toISOString().replace(/\D/g, '').slice(0, 14)
+      const branch = `repair/${slug(intent.key)}-${stamp}`
       if (!(await createBranch(branch))) {
         attempt.failureReason = 'An isolated branch could not be created, so no change was written.'
         throw new Error(attempt.failureReason)
