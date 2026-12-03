@@ -17,6 +17,7 @@
 // ============================================================================
 
 import { prisma } from './prisma'
+import { withTenant } from '@/lib/tenant-context'
 import type { Session } from 'next-auth'
 import type { Customer } from '@prisma/client'
 
@@ -47,9 +48,10 @@ export async function resolveSessionCustomer(
     return { customer: linked.customer, userId: user.id }
   }
 
-  const customer = await prisma.customer.findUnique({
+  // The customer row is a tenant row: it is only readable inside the shop's own transaction.
+  const customer = await withTenant(businessId, (tx) => tx.customer.findUnique({
     where: { businessId_email: { businessId, email: user.email } },
-  })
+  }))
   return customer ? { customer, userId: user.id } : null
 }
 
@@ -64,22 +66,26 @@ export async function linkCustomerToUser(
   businessId: string
 ): Promise<void> {
   try {
-    const updated = await prisma.user.updateMany({
-      where: { id: userId, role: 'CUSTOMER', customerId: null },
-      data: { customerId },
+    // The link and its audit row are one change: both run in the shop's transaction so a link
+    // can never exist without the record of who made it.
+    await withTenant(businessId, async (tx) => {
+      const updated = await tx.user.updateMany({
+        where: { id: userId, role: 'CUSTOMER', customerId: null },
+        data: { customerId },
+      })
+      if (updated.count > 0) {
+        await tx.auditLog.create({
+          data: {
+            businessId,
+            userId,
+            action: 'CUSTOMER_LINKED',
+            entityType: 'Customer',
+            entityId: customerId,
+            newValues: { customerId , description: 'Customer account linked to customer record on first booking' },
+          },
+        }).catch(() => {})
+      }
     })
-    if (updated.count > 0) {
-      await prisma.auditLog.create({
-        data: {
-          businessId,
-          userId,
-          action: 'CUSTOMER_LINKED',
-          entityType: 'Customer',
-          entityId: customerId,
-          newValues: { customerId , description: 'Customer account linked to customer record on first booking' },
-        },
-      }).catch(() => {})
-    }
   } catch {
     // Linking is an optimization — resolution falls back to email matching.
   }

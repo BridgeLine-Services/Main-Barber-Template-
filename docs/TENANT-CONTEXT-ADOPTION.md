@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 21 | opens or joins a tenant transaction itself |
+| Calls a context helper | 22 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 89 | filters by tenant, runs on the global client |
+| Filter only | 88 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -76,7 +76,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(customer)/gallery/page.tsx` | 4 | mediaAsset, service, websiteContent |
 | `src/app/(customer)/services/page.tsx` | 4 | mediaAsset, service, websiteContent |
 | `src/app/(dashboard)/dashboard/before-after/page.tsx` | 4 | barber, beforeAfterPair, mediaAsset, service |
-| `src/lib/customer-link.ts` | 4 | auditLog, customer, user |
 | `src/lib/organization/announcement-channels.ts` | 4 | business, organizationMember, staffLocationAssignment, user |
 | `src/app/(customer)/queue/[id]/page.tsx` | 3 | barber, waitlistEntry |
 | `src/app/(customer)/reviews/page.tsx` | 3 | review, websiteContent |
@@ -128,6 +127,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/business.ts` (helper)
 - `src/lib/commissions.ts` (helper)
 - `src/lib/customer-intelligence.ts` (helper)
+- `src/lib/customer-link.ts` (helper)
 - `src/lib/features.ts` (helper)
 - `src/lib/gift-cards.ts` (helper)
 - `src/lib/growth/referral-ledger.ts` (helper)

@@ -57,7 +57,6 @@
     "src/lib/auth.ts",
     "src/lib/availability.ts",
     "src/lib/cancellation-fill.ts",
-    "src/lib/customer-link.ts",
     "src/lib/daily-operations.ts",
     "src/lib/ecommerce.ts",
     "src/lib/generate-page-metadata.ts",
