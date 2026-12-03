@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { resolveBusinessId as resolveTenantBusinessId, resolveBusiness } from '@/lib/tenant'
@@ -19,7 +20,7 @@ export async function getCurrentBusiness() {
   if (session?.user) {
     const businessId = session.user.businessId
     if (businessId) {
-      const business = await prisma.business.findUnique({ where: { id: businessId } })
+      const business = await withTenant(businessId, (tx) => tx.business.findUnique({ where: { id: businessId } }))
       if (business) return business
     }
   }

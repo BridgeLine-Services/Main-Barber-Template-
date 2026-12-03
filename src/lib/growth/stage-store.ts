@@ -12,6 +12,7 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { isBusinessStage, type BusinessStage } from './stages'
 
 /**
@@ -22,10 +23,10 @@ import { isBusinessStage, type BusinessStage } from './stages'
  */
 export async function readIntendedStage(businessId: string): Promise<BusinessStage | null> {
   try {
-    const business = await prisma.business.findUnique({
+    const business = await withTenant(businessId, (tx) => tx.business.findUnique({
       where: { id: businessId },
       select: { intendedStage: true },
-    })
+    }))
     const value = business?.intendedStage ?? null
     return isBusinessStage(value) ? value : null
   } catch {
@@ -54,10 +55,10 @@ export async function saveIntendedStage(
 ): Promise<SaveStageResult> {
   if (stage !== null && !isBusinessStage(stage)) return { ok: false, reason: 'invalid' }
   try {
-    await prisma.business.update({
+    await withTenant(businessId, (tx) => tx.business.update({
       where: { id: businessId },
       data: { intendedStage: stage },
-    })
+    }))
     return { ok: true, stage }
   } catch {
     // Most likely the column does not exist yet on this deployment. Say so rather than

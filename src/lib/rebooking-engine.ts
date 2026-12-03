@@ -1,4 +1,6 @@
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
+import type { Prisma } from '@prisma/client'
 import { getCustomerIntelligence } from '@/lib/customer-intelligence'
 import { buildRebookingIdempotencyKey, buildRebookingMessage } from '@/lib/retention'
 import { queueCustomerNotification } from '@/lib/notifications'
@@ -31,8 +33,15 @@ export interface RebookingTask {
  * A customer is "due" if today's date is at or past their predicted next appointment date.
  */
 export async function getRebookingTasks(businessId: string): Promise<RebookingTask[]> {
+  // The scan reads customers, their appointments and the follow-up availability question. All of
+  // it belongs to one shop, so it runs in that shop's transaction and the per-customer
+  // intelligence call reuses it rather than opening one transaction per customer.
+  return withTenant(businessId, (tx) => getRebookingTasksIn(tx, businessId))
+}
+
+async function getRebookingTasksIn(tx: Prisma.TransactionClient, businessId: string): Promise<RebookingTask[]> {
   // Get all customers who have at least one completed appointment
-  const customers = await prisma.customer.findMany({
+  const customers = await tx.customer.findMany({
     where: {
       businessId,
       appointments: {
@@ -62,7 +71,7 @@ export async function getRebookingTasks(businessId: string): Promise<RebookingTa
   // Batch check (performance): ONE query for all candidates instead of a
   // findFirst per customer (N+1). Customers who already have an upcoming
   // appointment are skipped before the more expensive intelligence lookup.
-  const withUpcoming = await prisma.appointment.findMany({
+  const withUpcoming = await tx.appointment.findMany({
     where: {
       customerId: { in: customers.map((c) => c.id) },
       businessId,
@@ -77,7 +86,7 @@ export async function getRebookingTasks(businessId: string): Promise<RebookingTa
   for (const customer of customers) {
     if (hasUpcoming.has(customer.id)) continue // Already has an upcoming appointment
 
-    const intelligence = await getCustomerIntelligence(customer.id, businessId)
+    const intelligence = await getCustomerIntelligence(customer.id, businessId, tx)
 
     if (!intelligence.isDueForRebook || !intelligence.nextPredictedDate) continue
 

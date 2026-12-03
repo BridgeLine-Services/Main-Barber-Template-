@@ -8,6 +8,7 @@ import { checkEnvironment } from '@/lib/env-check'
 import { isTwilioConfigured } from '@/lib/twilio'
 import { isGBPConfigured, isGBPConnected } from '@/lib/google-business'
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { validateSlug } from '@/lib/onboarding-constants'
 import { isValidHexColor } from '@/lib/theme'
 import { isProductionMode } from '@/lib/app-config'
@@ -141,7 +142,8 @@ export async function verifyFactoryReadiness(businessId: string): Promise<{ over
   let services: FactorySnapshot['services'] = []
   let barbers: FactorySnapshot['barbers'] = []
   try {
-    const result = await prisma.business.findUnique({
+    // One tenant read with its relations, so it runs in the shop's own transaction.
+    const result = await withTenant(businessId, (tx) => tx.business.findUnique({
       where: { id: businessId },
       select: {
         name: true, slug: true, timezone: true, phone: true, email: true,
@@ -154,7 +156,7 @@ export async function verifyFactoryReadiness(businessId: string): Promise<{ over
         services: { select: { isActive: true, price: true, duration: true } },
         barbers: { where: { isActive: true }, select: { isActive: true, schedules: { select: { isOff: true, startTime: true, endTime: true } } } },
       },
-    })
+    }))
     if (result) {
       business = result
       services = result.services

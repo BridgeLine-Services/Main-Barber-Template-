@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 
 // ============================================================================
 // Loyalty System
@@ -37,10 +38,10 @@ export async function getActiveRewardProgram(businessId: string) {
   // Since we don't have a BusinessRewardProgram table yet, we store the config
   // in the Business model as a JSON field. This keeps it flexible and
   // avoids schema migrations for now.
-  const business = await prisma.business.findFirst({
+  const business = await withTenant(businessId, (tx) => tx.business.findFirst({
     where: { id: businessId },
     select: { id: true, name: true },
-  })
+  }))
 
   // We'll use the settings API to store reward program config
   // For now, return the business info
@@ -60,11 +61,13 @@ export async function getCustomerLoyalty(
     pointsPerDollar?: number
   }
 ): Promise<CustomerLoyaltyInfo> {
-  const appointments = await prisma.appointment.findMany({
+  // The customer's history is a tenant read: it is only answerable inside the shop's own
+  // transaction once policies are enforced.
+  const appointments = await withTenant(businessId, (tx) => tx.appointment.findMany({
     where: { customerId, businessId, status: 'COMPLETED' },
     include: { service: { select: { price: true } } },
     orderBy: { startTime: 'asc' },
-  })
+  }))
 
   const currentVisits = appointments.length
   const totalSpent = appointments.reduce((sum, a) => sum + (a.service?.price || 0), 0)

@@ -16,6 +16,7 @@
  *   - resolution is always per-business (tenant-aware by construction)
  */
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 
 export const FEATURE_KEYS = [
   'onlineBooking',      // public booking flow + POST /api/public/appointments
@@ -101,10 +102,10 @@ export function isFeatureEnabled(business: BusinessFeatureRow, feature: FeatureK
 }
 
 export async function isFeatureEnabledForBusiness(businessId: string, feature: FeatureKey): Promise<boolean> {
-  const business = await prisma.business.findUnique({
+  const business = await withTenant(businessId, (tx) => tx.business.findUnique({
     where: { id: businessId },
     select: { featureOverrides: true },
-  })
+  }))
   if (!business) return false
   return isFeatureEnabled(business, feature)
 }

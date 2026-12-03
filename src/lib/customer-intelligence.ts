@@ -1,4 +1,6 @@
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
+import type { Prisma } from '@prisma/client'
 import { getRetentionLifecycle, getRecommendedIntervalDays, calculateRetentionStats, type RetentionLifecycle } from '@/lib/retention'
 
 // ============================================================================
@@ -40,16 +42,19 @@ export interface CustomerIntelligence {
 
 export async function getCustomerIntelligence(
   customerId: string,
-  businessId: string
+  businessId: string,
+  existingTx?: Prisma.TransactionClient,
 ): Promise<CustomerIntelligence> {
-  const appointments = await prisma.appointment.findMany({
+  // One tenant read for the whole history. The optional client lets a caller that already
+  // holds a tenant transaction pass it down instead of opening a second, nested one.
+  const appointments = await withTenant(businessId, (tx) => tx.appointment.findMany({
     where: { customerId, businessId },
     include: {
       barber: { select: { id: true, name: true } },
       service: { select: { id: true, name: true, price: true, recommendedRebookingIntervalDays: true } },
     },
     orderBy: { startTime: 'asc' },
-  })
+  }), existingTx)
 
   const completed = appointments.filter((a) => a.status === 'COMPLETED')
   const cancelled = appointments.filter((a) => a.status === 'CANCELLED')

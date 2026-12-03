@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 12 | opens or joins a tenant transaction itself |
+| Calls a context helper | 19 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 98 | filters by tenant, runs on the global client |
+| Filter only | 91 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -87,10 +87,8 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/reliability/page.tsx` | 3 | backupRun, maintenanceAction, restoreDrill |
 | `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | barber, blockedTime, schedule |
 | `src/lib/advanced-schedule.ts` | 3 | business |
-| `src/lib/customer-intelligence.ts` | 3 | appointment, service |
 | `src/lib/google-business.ts` | 3 | business, review |
 | `src/lib/platform-reliability/maintenance-history-store.ts` | 3 | maintenanceAction |
-| `src/lib/rebooking-engine.ts` | 3 | appointment, customer |
 | `src/app/(customer)/barbers/page.tsx` | 2 | barber, websiteContent |
 | `src/app/(customer)/layout.tsx` | 2 | businessSEO, websiteContent |
 | `src/app/(customer)/page.tsx` | 2 | businessSEO, websiteContent |
@@ -111,8 +109,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/components/customer/ShopStatus.tsx` | 2 | barber, waitlistEntry |
 | `src/lib/auth-helpers.ts` | 2 | auditLog, user |
 | `src/lib/growth/referral-booking.ts` | 2 | referralCode, referralProgram |
-| `src/lib/growth/stage-store.ts` | 2 | business |
-| `src/lib/loyalty.ts` | 2 | appointment, business |
 | `src/lib/website-content.ts` | 2 | websiteContent |
 | `src/app/(customer)/about/page.tsx` | 1 | barber |
 | `src/app/(customer)/faq/page.tsx` | 1 | faq |
@@ -122,10 +118,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/customers/page.tsx` | 1 | customer |
 | `src/app/(dashboard)/dashboard/time-clock/page.tsx` | 1 | business |
 | `src/app/(dashboard)/dashboard/website-navigation/page.tsx` | 1 | websiteContent |
-| `src/lib/business.ts` | 1 | business |
-| `src/lib/features.ts` | 1 | business |
 | `src/lib/generate-page-metadata.ts` | 1 | businessSEO |
-| `src/lib/production-readiness.ts` | 1 | business |
 
 ## Files that already carry the context
 
@@ -133,12 +126,19 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/app/(dashboard)/dashboard/organization/franchise-agreements/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/page.tsx` (helper)
 - `src/lib/analytics.ts` (helper)
+- `src/lib/business.ts` (helper)
 - `src/lib/commissions.ts` (helper)
+- `src/lib/customer-intelligence.ts` (helper)
+- `src/lib/features.ts` (helper)
 - `src/lib/gift-cards.ts` (helper)
 - `src/lib/growth/referral-ledger.ts` (helper)
+- `src/lib/growth/stage-store.ts` (helper)
+- `src/lib/loyalty.ts` (helper)
 - `src/lib/organization/resolve.ts` (helper)
 - `src/lib/payments/pos.ts` (helper)
 - `src/lib/payroll.ts` (helper)
+- `src/lib/production-readiness.ts` (helper)
+- `src/lib/rebooking-engine.ts` (helper)
 - `src/lib/tenant-context.ts` (helper)
 - `src/lib/tenant.ts` (helper)
 - `src/lib/notifications.ts` (threaded)
