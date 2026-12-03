@@ -300,7 +300,7 @@ export const ENV_REGISTRY: EnvVarSpec[] = [
     name: 'PRIVATE_DOCUMENT_ENDPOINT', description: 'S3-compatible endpoint for a non-AWS private bucket', category: 'STORAGE',
     secret: false, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'runtime',
     format: 'url', connectivityTestable: false,
-    howToObtain: 'From the provider, for example https://account.r2.cloudflarestorage.com.',
+    howToObtain: 'The S3 endpoint your provider shows in its bucket settings. AWS does not need one.',
     howToFix: 'Leave unset when the bucket is on AWS S3.',
   },
   {
