@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { getRebookingTasks } from '@/lib/rebooking-engine'
+import { withTenant } from '@/lib/tenant-context'
 
 export interface RetentionDashboardMetrics {
   due: number
@@ -20,13 +21,15 @@ export async function getRetentionDashboardMetrics(businessId: string): Promise<
   const startDayAfter = new Date(startTomorrow)
   startDayAfter.setDate(startDayAfter.getDate() + 1)
 
-  const [tasks, cancellations, noShows, todayAppointments, tomorrowAppointments] = await Promise.all([
-    getRebookingTasks(businessId),
-    prisma.appointment.count({ where: { businessId, status: 'CANCELLED', updatedAt: { gte: startToday } } }),
-    prisma.appointment.count({ where: { businessId, status: 'NO_SHOW', updatedAt: { gte: startToday } } }),
-    prisma.appointment.count({ where: { businessId, startTime: { gte: startToday, lt: startTomorrow }, status: { in: ['PENDING', 'CONFIRMED', 'RESCHEDULED'] } } }),
-    prisma.appointment.count({ where: { businessId, startTime: { gte: startTomorrow, lt: startDayAfter }, status: { in: ['PENDING', 'CONFIRMED', 'RESCHEDULED'] } } }),
-  ])
+  // One shop, one transaction: the four counters and the rebooking scan read the same shop, and
+  // the scan reuses this transaction rather than opening a second one.
+  const [tasks, cancellations, noShows, todayAppointments, tomorrowAppointments] = await withTenant(businessId, (tx) => Promise.all([
+    getRebookingTasks(businessId, tx),
+    tx.appointment.count({ where: { businessId, status: 'CANCELLED', updatedAt: { gte: startToday } } }),
+    tx.appointment.count({ where: { businessId, status: 'NO_SHOW', updatedAt: { gte: startToday } } }),
+    tx.appointment.count({ where: { businessId, startTime: { gte: startToday, lt: startTomorrow }, status: { in: ['PENDING', 'CONFIRMED', 'RESCHEDULED'] } } }),
+    tx.appointment.count({ where: { businessId, startTime: { gte: startTomorrow, lt: startDayAfter }, status: { in: ['PENDING', 'CONFIRMED', 'RESCHEDULED'] } } }),
+  ]))
 
   return {
     due: tasks.length,

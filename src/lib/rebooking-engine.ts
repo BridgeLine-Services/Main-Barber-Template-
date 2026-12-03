@@ -32,11 +32,11 @@ export interface RebookingTask {
  * Scan all customers for a business and identify those who are due for rebooking.
  * A customer is "due" if today's date is at or past their predicted next appointment date.
  */
-export async function getRebookingTasks(businessId: string): Promise<RebookingTask[]> {
+export async function getRebookingTasks(businessId: string, existingTx?: Prisma.TransactionClient): Promise<RebookingTask[]> {
   // The scan reads customers, their appointments and the follow-up availability question. All of
   // it belongs to one shop, so it runs in that shop's transaction and the per-customer
   // intelligence call reuses it rather than opening one transaction per customer.
-  return withTenant(businessId, (tx) => getRebookingTasksIn(tx, businessId))
+  return withTenant(businessId, (tx) => getRebookingTasksIn(tx, businessId), existingTx)
 }
 
 async function getRebookingTasksIn(tx: Prisma.TransactionClient, businessId: string): Promise<RebookingTask[]> {

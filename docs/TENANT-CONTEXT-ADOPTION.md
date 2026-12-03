@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 19 | opens or joins a tenant transaction itself |
+| Calls a context helper | 21 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 91 | filters by tenant, runs on the global client |
+| Filter only | 89 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -78,7 +78,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/before-after/page.tsx` | 4 | barber, beforeAfterPair, mediaAsset, service |
 | `src/lib/customer-link.ts` | 4 | auditLog, customer, user |
 | `src/lib/organization/announcement-channels.ts` | 4 | business, organizationMember, staffLocationAssignment, user |
-| `src/lib/retention-dashboard.ts` | 4 | appointment |
 | `src/app/(customer)/queue/[id]/page.tsx` | 3 | barber, waitlistEntry |
 | `src/app/(customer)/reviews/page.tsx` | 3 | review, websiteContent |
 | `src/app/(dashboard)/dashboard/marketing/page.tsx` | 3 | barber, marketingCampaign, service |
@@ -86,7 +85,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | barber, service, user |
 | `src/app/(dashboard)/dashboard/reliability/page.tsx` | 3 | backupRun, maintenanceAction, restoreDrill |
 | `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | barber, blockedTime, schedule |
-| `src/lib/advanced-schedule.ts` | 3 | business |
 | `src/lib/google-business.ts` | 3 | business, review |
 | `src/lib/platform-reliability/maintenance-history-store.ts` | 3 | maintenanceAction |
 | `src/app/(customer)/barbers/page.tsx` | 2 | barber, websiteContent |
@@ -125,6 +123,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/app/(dashboard)/dashboard/appointments/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/organization/franchise-agreements/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/page.tsx` (helper)
+- `src/lib/advanced-schedule.ts` (helper)
 - `src/lib/analytics.ts` (helper)
 - `src/lib/business.ts` (helper)
 - `src/lib/commissions.ts` (helper)
@@ -139,6 +138,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/payroll.ts` (helper)
 - `src/lib/production-readiness.ts` (helper)
 - `src/lib/rebooking-engine.ts` (helper)
+- `src/lib/retention-dashboard.ts` (helper)
 - `src/lib/tenant-context.ts` (helper)
 - `src/lib/tenant.ts` (helper)
 - `src/lib/notifications.ts` (threaded)

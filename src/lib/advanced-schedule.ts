@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -33,10 +34,10 @@ export const DEFAULT_SCHEDULE_CONFIG: ScheduleConfig = {
 // ─── Functions ───────────────────────────────────────────────────────────────
 
 export async function getScheduleConfig(businessId: string): Promise<ScheduleConfig> {
-  const business = await prisma.business.findUnique({
+  const business = await withTenant(businessId, (tx) => tx.business.findUnique({
     where: { id: businessId },
     select: { hours: true },
-  })
+  }))
   if (!business?.hours) return DEFAULT_SCHEDULE_CONFIG
   const hours = business.hours as { scheduleConfig?: Partial<ScheduleConfig> } | null
   return { ...DEFAULT_SCHEDULE_CONFIG, ...hours.scheduleConfig }
@@ -46,7 +47,10 @@ export async function updateScheduleConfig(
   businessId: string,
   config: Partial<ScheduleConfig>
 ): Promise<ScheduleConfig> {
-  const business = await prisma.business.findUnique({
+  // Read-modify-write: both halves belong in one transaction, or two owners saving at the same
+  // moment can silently drop each other's change.
+  return withTenant(businessId, async (tx) => {
+  const business = await tx.business.findUnique({
     where: { id: businessId },
     select: { hours: true },
   })
@@ -54,11 +58,12 @@ export async function updateScheduleConfig(
   const currentConfig = { ...DEFAULT_SCHEDULE_CONFIG, ...currentHours.scheduleConfig }
   const newConfig = { ...currentConfig, ...config }
   const updatedHours = { ...currentHours, scheduleConfig: newConfig }
-  await prisma.business.update({
+  await tx.business.update({
     where: { id: businessId },
     data: { hours: updatedHours },
   })
   return newConfig
+  })
 }
 
 export function getEffectiveDuration(serviceDuration: number, config: ScheduleConfig): number {
