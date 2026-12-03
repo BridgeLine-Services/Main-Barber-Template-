@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 25 | opens or joins a tenant transaction itself |
+| Calls a context helper | 26 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 85 | filters by tenant, runs on the global client |
+| Filter only | 84 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -61,7 +61,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/lib/inventory.ts` | 6 | inventoryItem |
 | `src/lib/onboarding.ts` | 6 | barber, business, service, user |
 | `src/lib/organization/brand-settings-service.ts` | 6 | organizationBrandSettings, organizationConfigAudit, organizationLocation |
-| `src/lib/organization/service-template-service.ts` | 6 | organizationConfigAudit, organizationServiceTemplate |
 | `scripts/qa-featured-work.mjs` | 5 | business, websiteContent |
 | `scripts/qa-screens.mjs` | 5 | business, websiteContent |
 | `scripts/qa-team-chips.mjs` | 5 | business, websiteContent |
@@ -132,6 +131,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/growth/stage-store.ts` (helper)
 - `src/lib/loyalty.ts` (helper)
 - `src/lib/organization/resolve.ts` (helper)
+- `src/lib/organization/service-template-service.ts` (helper)
 - `src/lib/payments/pos.ts` (helper)
 - `src/lib/payroll.ts` (helper)
 - `src/lib/platform-reliability/maintenance-history-store.ts` (helper)

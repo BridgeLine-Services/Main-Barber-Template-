@@ -76,7 +76,6 @@
     "src/lib/organization/location-service.ts",
     "src/lib/organization/report-query.ts",
     "src/lib/organization/scheduled-report.ts",
-    "src/lib/organization/service-template-service.ts",
     "src/lib/organization/staff-sms-consent.ts",
     "src/lib/payments/providers/in-person.ts",
     "src/lib/payments/providers/stripe.ts",

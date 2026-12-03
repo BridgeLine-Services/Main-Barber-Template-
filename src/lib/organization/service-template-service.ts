@@ -12,6 +12,7 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import { withOrganization } from '@/lib/tenant-context'
 import { buildConfigAuditEntry } from './config-audit'
 import { describeServiceChanges, formatCents, validateServiceTemplate } from './service-templates'
 import type { ServiceTemplate } from './service-templates'
@@ -22,7 +23,7 @@ export interface TemplateRow extends ServiceTemplate {
 }
 
 export async function listServiceTemplates(organizationId: string): Promise<TemplateRow[]> {
-  const templates = await prisma.organizationServiceTemplate.findMany({
+  const templates = await withOrganization(organizationId, (tx) => tx.organizationServiceTemplate.findMany({
     where: { organizationId },
     orderBy: [{ active: 'desc' }, { name: 'asc' }],
     select: {
@@ -34,7 +35,7 @@ export async function listServiceTemplates(organizationId: string): Promise<Temp
       active: true,
       _count: { select: { exceptions: true } },
     },
-  })
+  }))
 
   return templates.map((t) => ({
     id: t.id,
@@ -85,7 +86,7 @@ export async function createServiceTemplate(
   })
   if (!validation.valid) return { ok: false, errors: validation.errors }
 
-  const template = await prisma.$transaction(async (tx) => {
+  const template = await withOrganization(organizationId, async (tx) => {
     const created = await tx.organizationServiceTemplate.create({
       data: {
         organizationId,
@@ -146,12 +147,12 @@ export async function updateServiceTemplate(
   templateId: string,
   input: TemplateInput
 ): Promise<TemplateResult> {
-  const existing = await prisma.organizationServiceTemplate.findFirst({
+  const existing = await withOrganization(organizationId, (tx) => tx.organizationServiceTemplate.findFirst({
     where: { id: templateId, organizationId },
     select: {
       id: true, name: true, description: true, durationMinutes: true, defaultPriceCents: true, active: true,
     },
-  })
+  }))
   if (!existing) return { ok: false, errors: ['That service is not part of this organization.'] }
 
   const value = normalise(input)
@@ -172,7 +173,7 @@ export async function updateServiceTemplate(
     merged
   )
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await withOrganization(organizationId, async (tx) => {
     const row = await tx.organizationServiceTemplate.update({
       where: { id: existing.id },
       data: {
