@@ -4,6 +4,7 @@ import { can } from '@/lib/organization/capabilities'
 import { resolveOrganizationContext } from '@/lib/organization/resolve'
 import { withTenantAndOrganization } from '@/lib/tenant-context'
 import { agreementStatusAt } from '@/lib/organization/franchise-agreements'
+import { readPrivateStorageConfig } from '@/lib/storage/private-documents'
 import { FranchiseAgreementsManager } from '@/components/organization/FranchiseAgreementsManager'
 
 export const dynamic = 'force-dynamic'
@@ -50,6 +51,8 @@ export default async function FranchiseAgreementsPage() {
     .filter((location): location is NonNullable<typeof location> => location !== null)
     .sort((a, b) => a.business.name.localeCompare(b.business.name))
 
+  const privateStorageConfigured = readPrivateStorageConfig().ok
+
   return (
     <FranchiseAgreementsManager
       agreements={agreements.map(({ location, _count, ...agreement }) => ({
@@ -68,6 +71,8 @@ export default async function FranchiseAgreementsPage() {
       canCreate={can(context.role, 'franchise.agreement.create')}
       canApprove={can(context.role, 'franchise.agreement.approve')}
       canRenew={can(context.role, 'franchise.agreement.renew')}
+      storageConfigured={privateStorageConfigured}
+      canUploadDocuments={can(context.role, 'franchise.agreement.version.manage')}
       canTerminate={can(context.role, 'franchise.agreement.terminate')}
     />
   )

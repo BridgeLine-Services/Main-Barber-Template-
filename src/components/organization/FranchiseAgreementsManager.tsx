@@ -22,6 +22,10 @@ type Props = {
   canApprove: boolean
   canRenew: boolean
   canTerminate: boolean
+  /** True only when the server reports private storage is configured. */
+  storageConfigured: boolean
+  /** True when the signed-in role may add agreement documents. */
+  canUploadDocuments: boolean
 }
 
 const dateLabel = (value: string | null) => value
@@ -36,10 +40,42 @@ const badgeTone: Record<string, string> = {
   APPROVED: 'border-primary/30 bg-primary/10 text-primary',
 }
 
-export function FranchiseAgreementsManager({ agreements, locations, canCreate, canApprove, canRenew, canTerminate }: Props) {
+export function FranchiseAgreementsManager({
+  agreements, locations, canCreate, canApprove, canRenew, canTerminate,
+  storageConfigured, canUploadDocuments,
+}: Props) {
   const [error, setError] = useState('')
   const [pendingId, setPendingId] = useState('')
   const [busy, setBusy] = useState(false)
+  const [uploadingId, setUploadingId] = useState('')
+  const [uploadNotice, setUploadNotice] = useState('')
+
+  /**
+   * Upload a document version. The browser never sees a storage key or a credential: the file goes
+   * to this application, which validates it, stores it privately, and returns a short-lived link.
+   */
+  async function uploadDocument(agreementId: string, event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const file = (new FormData(form).get('file') as File | null)
+    if (!file) { setError('Choose a PDF or Word document first.'); return }
+    setUploadingId(agreementId)
+    setError('')
+    setUploadNotice('')
+    try {
+      const body = new FormData()
+      body.set('file', file)
+      const response = await fetch(`/api/dashboard/organization/franchise-agreements/${agreementId}/documents`, { method: 'POST', body })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) { setError(data.error ?? 'The document could not be uploaded.'); return }
+      setUploadNotice(data.message ?? 'The document was stored privately and is awaiting review.')
+      form.reset()
+    } catch {
+      setError('The document could not be uploaded. Check your connection and try again.')
+    } finally {
+      setUploadingId('')
+    }
+  }
 
   async function createAgreement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -98,9 +134,17 @@ export function FranchiseAgreementsManager({ agreements, locations, canCreate, c
         </p>
       </section>
 
-      <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-foreground">
-        Secure document storage is not enabled. Agreement records and approvals are available, but document upload and download stay disabled to protect confidential files.
-      </div>
+      {storageConfigured ? (
+        <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm text-foreground">
+          Documents are stored privately. Downloads use a link that expires in minutes, and only people with access to the location can open them.
+        </div>
+      ) : (
+        <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-foreground">
+          Secure document storage is not enabled on this deployment. Agreement records and approvals work, but document upload and download stay disabled so confidential files are never stored somewhere public.
+        </div>
+      )}
+
+      {uploadNotice && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-foreground">{uploadNotice}</p>}
 
       {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
@@ -171,6 +215,17 @@ export function FranchiseAgreementsManager({ agreements, locations, canCreate, c
               {['ACTIVE', 'EXPIRING', 'EXPIRED'].includes(agreement.status) && canRenew && <button disabled={pendingId === agreement.id} onClick={() => act(agreement.id, 'renew')} className="min-h-10 rounded-md border border-border px-3 text-sm font-medium hover:bg-muted disabled:opacity-60">Start renewal</button>}
               {!['TERMINATED', 'ARCHIVED'].includes(agreement.status) && canTerminate && <button disabled={pendingId === agreement.id} onClick={() => act(agreement.id, 'terminate')} className="min-h-10 rounded-md border border-destructive/40 px-3 text-sm font-medium text-destructive hover:bg-destructive/5 disabled:opacity-60">Terminate</button>}
             </div>
+            {storageConfigured && canUploadDocuments && (
+              <form onSubmit={(event) => uploadDocument(agreement.id, event)} className="mt-4 flex flex-wrap items-end gap-3 border-t border-border pt-4">
+                <label className="flex flex-col gap-1.5 text-sm font-medium">Add a document (PDF or .docx)
+                  <input type="file" name="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required className="min-h-11 rounded-md border border-input bg-background px-3 py-2 font-normal" />
+                </label>
+                <button type="submit" disabled={uploadingId === agreement.id} className="min-h-11 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-60">
+                  {uploadingId === agreement.id ? 'Uploading…' : 'Upload privately'}
+                </button>
+                <p className="w-full text-xs text-muted-foreground">Stored privately and awaiting review. Nothing is shared or made public by uploading.</p>
+              </form>
+            )}
           </article>
         )) : (
           <div className="rounded-xl border border-dashed border-border p-8 text-center">
