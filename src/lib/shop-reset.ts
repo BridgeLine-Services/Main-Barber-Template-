@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { isManagedStorageUrl } from '@/lib/trusted-storage-url'
 
 /**
@@ -38,10 +39,10 @@ export interface ResetSummary {
  * are managed by this app; external URLs are left untouched.
  */
 async function collectMediaUrls(businessId: string): Promise<string[]> {
-  const media = await prisma.mediaAsset.findMany({
+  const media = await withTenant(businessId, (tx) => tx.mediaAsset.findMany({
     where: { businessId },
     select: { url: true },
-  })
+  }))
   return media.map((m) => m.url).filter((u) => isManagedStorageUrl(u))
 }
 
@@ -69,12 +70,14 @@ export async function cleanupStorageObjects(urls: string[]): Promise<{ attempted
  * rather than rolled back (the DB must stay consistent and truthful).
  */
 export async function resetShopConfiguration(businessId: string): Promise<ResetSummary> {
-  const business = await prisma.business.findUnique({ where: { id: businessId } })
+  const business = await withTenant(businessId, (tx) => tx.business.findUnique({ where: { id: businessId } }))
   if (!business) throw new Error('Business not found')
 
   const mediaUrls = await collectMediaUrls(businessId)
 
-  const summary = await prisma.$transaction(async (tx) => {
+  // The reset already had one transaction; it is now the tenant transaction, so every delete and
+  // count below runs under the shop's context as well as atomically.
+  const summary = await withTenant(businessId, async (tx) => {
     const count = (n: number) => n
 
     // ── Identify history-protected records ────────────────────────────────

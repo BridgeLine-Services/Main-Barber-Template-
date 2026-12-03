@@ -8,6 +8,7 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import type { Prisma } from '@prisma/client'
 import {
   redactForHistory,
@@ -127,11 +128,11 @@ function toRecord(row: {
 
 /** Newest first, scoped to one business. */
 export async function listMaintenanceHistory(businessId: string, limit = 20): Promise<StoredRecord[]> {
-  const rows = await prisma.maintenanceAction.findMany({
+  const rows = await withTenant(businessId, (tx) => tx.maintenanceAction.findMany({
     where: { businessId },
     orderBy: { createdAt: 'desc' },
     take: Math.min(Math.max(limit, 1), 100),
-  })
+  }))
   return rows.map(toRecord)
 }
 

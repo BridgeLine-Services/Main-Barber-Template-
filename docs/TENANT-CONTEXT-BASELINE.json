@@ -61,7 +61,6 @@
     "src/lib/ecommerce.ts",
     "src/lib/generate-page-metadata.ts",
     "src/lib/google-business.ts",
-    "src/lib/growth/referral-booking.ts",
     "src/lib/inventory.ts",
     "src/lib/marketing.ts",
     "src/lib/memberships.ts",
@@ -81,11 +80,9 @@
     "src/lib/organization/staff-sms-consent.ts",
     "src/lib/payments/providers/in-person.ts",
     "src/lib/payments/providers/stripe.ts",
-    "src/lib/platform-reliability/maintenance-history-store.ts",
     "src/lib/provision-business.ts",
     "src/lib/recurring.ts",
     "src/lib/review-requests.ts",
-    "src/lib/shop-reset.ts",
     "src/lib/time-clock.ts",
     "src/lib/website-content.ts"
   ]

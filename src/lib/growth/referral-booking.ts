@@ -13,6 +13,7 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { normaliseReferralCode } from './referrals'
 
 export interface ReferralResolution {
@@ -36,18 +37,23 @@ export async function resolveReferralForBooking(input: {
   if (!code) return NONE
 
   try {
-    const program = await prisma.referralProgram.findUnique({
-      where: { businessId: input.businessId },
-      select: { enabled: true },
-    })
-    if (!program?.enabled) return NONE
+    // Both lookups belong to one shop, so they share its transaction: the program check and the
+    // code lookup cannot disagree because a policy hid one of them.
+    const resolved = await withTenant(input.businessId, async (tx) => {
+      const program = await tx.referralProgram.findUnique({
+        where: { businessId: input.businessId },
+        select: { enabled: true },
+      })
+      if (!program?.enabled) return null
 
-    // Scoped by businessId, so a code that belongs to another shop cannot match even if
-    // the same six characters were generated there.
-    const row = await prisma.referralCode.findFirst({
-      where: { businessId: input.businessId, code, active: true },
-      select: { code: true, customerId: true },
+      // Scoped by businessId, so a code that belongs to another shop cannot match even if
+      // the same six characters were generated there.
+      return tx.referralCode.findFirst({
+        where: { businessId: input.businessId, code, active: true },
+        select: { code: true, customerId: true },
+      })
     })
+    const row = resolved
     if (!row) return NONE
 
     return {
