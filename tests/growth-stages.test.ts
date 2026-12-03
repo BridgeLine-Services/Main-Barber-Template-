@@ -36,15 +36,28 @@ function ok(name: string, condition: boolean, detail = '') {
 const ROOT = join(__dirname, '..')
 const APP = join(ROOT, 'src', 'app')
 
-// ─── The five stages ────────────────────────────────────────────────────────
+// ─── The six stages ─────────────────────────────────────────────────────────
 
-ok('five stages exist', BUSINESS_STAGES.length === 5, String(BUSINESS_STAGES.length))
+ok('six stages exist', BUSINESS_STAGES.length === 6, String(BUSINESS_STAGES.length))
 ok(
-  'stage ids are the agreed five, in order',
-  BUSINESS_STAGE_IDS.join(',') === 'starting,growing,established,multi-location,franchise',
+  'stage ids are the agreed six, in order',
+  BUSINESS_STAGE_IDS.join(',') === 'starting,independent-established,growing,established,multi-location,franchise',
   BUSINESS_STAGE_IDS.join(','),
 )
-ok('stage numbers run 1 to 5', BUSINESS_STAGES.map((s) => s.number).join(',') === '1,2,3,4,5')
+ok('stage numbers run 1 to 6', BUSINESS_STAGES.map((s) => s.number).join(',') === '1,2,3,4,5,6')
+// The master requirements name six stages: independent, established independent, small shop,
+// growing shop, multi-location, franchise. The added one must sit second, and the ids that
+// already existed must not move, or a saved intendedStage would point at a different stage.
+ok(
+  'the booked-out solo barber sits second and the older ids keep their place',
+  stageDefinition('independent-established').number === 2
+    && stageDefinition('growing').number === 3
+    && stageDefinition('established').number === 4,
+)
+ok(
+  'every stage the master list names is reachable by an intent',
+  BUSINESS_STAGES.every((stage) => intentForStage(stage.id) !== null),
+)
 ok('every stage has a plain label', BUSINESS_STAGES.every((s) => s.label.length > 2))
 ok('every stage says who it suits', BUSINESS_STAGES.every((s) => s.suits.length > 20))
 ok('every stage says what it is for', BUSINESS_STAGES.every((s) => s.focus.length > 20))
@@ -125,7 +138,7 @@ for (const href of [...new Set(allHrefs)]) {
 
 // ─── Declared direction ─────────────────────────────────────────────────────
 
-ok('five directions are offered', INTENT_OPTIONS.length === 5, String(INTENT_OPTIONS.length))
+ok('six directions are offered', INTENT_OPTIONS.length === 6, String(INTENT_OPTIONS.length))
 ok(
   'every stage can be declared',
   BUSINESS_STAGES.every((s) => INTENT_OPTIONS.some((o) => o.stage === s.id)),

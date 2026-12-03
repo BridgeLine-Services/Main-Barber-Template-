@@ -18,9 +18,9 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 
 | Measure | Count |
 | --- | --- |
-| Files performing database operations | 136 |
-| Operations (Prisma calls and raw SQL) | 863 |
-| Scoped: a tenant key appears in a where clause or a write | 109 |
+| Files performing database operations | 137 |
+| Operations (Prisma calls and raw SQL) | 869 |
+| Scoped: a tenant key appears in a where clause or a write | 110 |
 | Contextual: takes a tenant id or a transaction client from its caller | 2 |
 | Global by review, with a recorded justification | 25 |
 | Unreviewed | 0 |
@@ -150,6 +150,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/lib/payroll.ts` | 14 | 0 | barber, business, commissionEntry, payment, +4 | scoped |
 | `src/lib/platform-reliability/live-database-version.ts` | 0 | 1 | — | global (reviewed) |
 | `src/lib/platform-reliability/maintenance-history-store.ts` | 3 | 0 | maintenanceAction | scoped |
+| `src/lib/platform-reliability/repair-execution-runner.ts` | 6 | 0 | auditLog, maintenanceAction | scoped |
 | `src/lib/platform-reliability/report-snapshot-store.ts` | 2 | 0 | maintenanceReportSnapshot | global (reviewed) |
 | `src/lib/platform-reliability/restore-drill-evidence.ts` | 1 | 0 | restoreDrill | global (reviewed) |
 | `src/lib/production-readiness.ts` | 1 | 0 | business | scoped |

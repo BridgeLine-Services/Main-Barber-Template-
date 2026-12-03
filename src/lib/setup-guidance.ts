@@ -86,6 +86,43 @@ export const STAGE_COPY: StageCopy[] = [
     ],
   },
   {
+    id: 'independent-established',
+    label: 'Busy on your own',
+    suits: 'You work alone and the diary is filling up. The next win is keeping the customers you already have.',
+    steps: [
+      {
+        id: 'rebooking',
+        title: 'Work the rebooking list once a week',
+        why: 'A customer who comes back every five weeks is worth more than a new one.',
+        action: '/dashboard/rebooking',
+        detail: 'The list is built from each customer’s own visit pattern, not from a fixed guess.',
+      },
+      {
+        id: 'referrals',
+        title: 'Turn on referrals',
+        why: 'Your regulars already recommend you. Give them a code so you can see it happen.',
+        action: '/dashboard/growth',
+        detail: 'A code belongs to one shop, so a code from another business cannot be used here.',
+      },
+      {
+        id: 'marketing',
+        title: 'Message the customers who have not been back',
+        why: 'One quiet week is easier to fill than a quiet month.',
+        optional: true,
+        action: '/dashboard/marketing',
+        detail: 'The audience is shown before anything sends, so you know who receives it.',
+      },
+      {
+        id: 'gift-cards',
+        title: 'Sell gift cards',
+        why: 'Somebody else pays for the haircut, and the customer still comes to you.',
+        optional: true,
+        action: '/dashboard/gift-cards',
+        detail: 'Sold and redeemed in the shop, so the same card cannot be spent twice.',
+      },
+    ],
+  },
+  {
     id: 'growing',
     label: 'Bringing on help',
     suits: 'You are busy enough to add another barber or a front desk.',
@@ -375,7 +412,9 @@ export function buildGuidanceProgress(stage: ShopStage, facts: ShopFacts): Guida
  * first when the platform can report them, and a shop with no services yet is not
  * promoted because it happens to have staff records. Multi-location and franchise are
  * never inferred from staff counts; they are declared by the owner, because this version
- * keeps no location data to infer them from.
+ * keeps no location data to infer them from. `independent-established` is declared for the
+ * same kind of reason: one chair with a full diary and one chair with an empty one look
+ * identical in the records this function is allowed to read, so guessing would be inventing.
  */
 export function inferStage(facts: ShopFacts): ShopStage | null {
   if (typeof facts.locationCount === 'number' && facts.locationCount > 1) return 'multi-location'

@@ -15,7 +15,7 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 26 | opens or joins a tenant transaction itself |
+| Calls a context helper | 27 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
 | Filter only | 84 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
@@ -135,6 +135,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/payments/pos.ts` (helper)
 - `src/lib/payroll.ts` (helper)
 - `src/lib/platform-reliability/maintenance-history-store.ts` (helper)
+- `src/lib/platform-reliability/repair-execution-runner.ts` (helper)
 - `src/lib/production-readiness.ts` (helper)
 - `src/lib/rebooking-engine.ts` (helper)
 - `src/lib/retention-dashboard.ts` (helper)

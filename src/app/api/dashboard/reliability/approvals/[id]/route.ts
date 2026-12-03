@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { requireOwner } from '@/lib/auth-helpers'
 import { handleApiError } from '@/lib/api-errors'
 import { prisma } from '@/lib/prisma'
+import { runApprovedRepair, type ApprovedActionRow } from '@/lib/platform-reliability/repair-execution-runner'
 
 const decisionSchema = z.object({ decision: z.enum(['approve', 'reject']) }).strict()
 
@@ -84,17 +85,36 @@ export async function POST(
           newValues: { decision: parsed.data.decision, approvalCount, state },
         },
       })
-      return { ok: true as const, state, approvalCount, requiredApprovals: action.requiresSecondApproval ? 2 : 1 }
+      return {
+        ok: true as const, state, approvalCount,
+        requiredApprovals: action.requiresSecondApproval ? 2 : 1,
+        // Execution starts only after the approval is committed, and only for the final approval.
+        action: state === 'approved' ? (action as ApprovedActionRow) : null,
+      }
     }, { isolationLevel: 'Serializable' })
 
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+
+    // An approval is not a repair. When the final approval lands, the prepared change is handed to
+    // the executor, and its outcome is reported separately from the approval that allowed it.
+    const execution = result.state === 'approved' && result.action
+      ? await runApprovedRepair(result.action, businessId).catch(() => ({
+          attempted: false,
+          state: 'failed',
+          message: 'The approved repair could not be started. Nothing was changed.',
+        }))
+      : null
+
     return NextResponse.json({
+      execution,
       success: true,
       state: result.state,
       approvalCount: result.approvalCount,
       requiredApprovals: result.requiredApprovals,
       message: result.state === 'approved'
-        ? 'Approval recorded. This does not run, merge, or deploy the change.'
+        ? execution?.attempted
+          ? 'Approval recorded, and the change was prepared for review. Nothing was merged or deployed.'
+          : `Approval recorded. ${execution?.message ?? 'This does not run, merge, or deploy the change.'}`
         : result.state === 'rejected'
           ? 'Rejection recorded. This action will not be executed.'
           : 'Your approval is recorded. A second eligible person must approve before this action is marked approved.',

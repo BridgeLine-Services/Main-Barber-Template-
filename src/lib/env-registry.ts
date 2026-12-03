@@ -269,6 +269,27 @@ export const ENV_REGISTRY: EnvVarSpec[] = [
     howToFix: 'Only needed to run npm run staging:verify; never set it to production.',
   },
   {
+    name: 'RELIABILITY_GITHUB_TOKEN', description: 'Server-side GitHub token used to prepare an approved repair on an isolated branch', category: 'SECURITY',
+    secret: true, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'runtime',
+    format: 'secret', connectivityTestable: false,
+    howToObtain: 'A fine-grained token limited to the template repository with contents and pull-request write access.',
+    howToFix: 'Set it only when approved repairs should be prepared. Without it the Reliability Program reports execution as unavailable rather than guessing.',
+  },
+  {
+    name: 'RELIABILITY_GITHUB_REPO', description: 'The repository an approved repair is prepared against, as owner/repo', category: 'CORE',
+    secret: false, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'runtime',
+    format: 'path', connectivityTestable: false,
+    howToObtain: 'The template repository, for example BridgeLine-Services/Main-Barber-Template-.',
+    howToFix: 'Set it alongside the token; repairs cannot be prepared without knowing the repository.',
+  },
+  {
+    name: 'RELIABILITY_GITHUB_BASE_BRANCH', description: 'The branch a repair pull request targets', category: 'CORE',
+    secret: false, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'runtime',
+    format: 'path', connectivityTestable: false,
+    howToObtain: 'Defaults to main.',
+    howToFix: 'Leave unset unless the repository uses a different default branch.',
+  },
+  {
     name: 'STAGING_ALLOW_PRODUCTION', description: 'Explicit override when a staging database has a production-looking name', category: 'TENANT_CONFIGURATION',
     secret: false, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'runtime',
     format: 'enum', enumValues: ['yes'], connectivityTestable: false,

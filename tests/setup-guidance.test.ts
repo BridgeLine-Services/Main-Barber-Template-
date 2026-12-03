@@ -25,8 +25,12 @@ for (const stage of STAGE_COPY) {
   ok(`${stage.id}: step ids unique`, new Set(stage.steps.map((s) => s.id)).size === stage.steps.length)
 }
 
-ok('five stages exist', STAGE_COPY.length === 5)
-ok('stage ids are the agreed five', STAGE_COPY.map((s) => s.id).join(',') === 'starting,growing,established,multi-location,franchise')
+ok('six stages exist', STAGE_COPY.length === 6)
+ok(
+  'every growth stage has guidance, in the agreed order',
+  STAGE_COPY.map((s) => s.id).join(',') === 'starting,independent-established,growing,established,multi-location,franchise',
+  STAGE_COPY.map((s) => s.id).join(','),
+)
 ok('unknown stage falls back to the first', copyForStage('nonsense' as never).id === 'starting')
 
 // Progress honesty

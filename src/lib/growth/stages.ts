@@ -1,10 +1,16 @@
 /**
- * The five business stages, and what each one actually contains.
+ * The six business stages, and what each one actually contains.
+ *
+ * The master requirements name six, and the sixth is the one this model was missing: a barber
+ * who is already booked out and working alone. It sat between "just starting" and "small
+ * shop", so the two ends of the journey were described and the middle was not. The identifier
+ * is new rather than a rename of an existing one, because `intendedStage` is stored as text and
+ * renaming would have invalidated every saved choice.
  *
  * Part 4.1 and 4.2 of the expansion directive. Two jobs, both deliberately pure:
  *
- *  1. Name the five stages a barber moves through — one chair, a growing shop, an
- *     established shop, several locations, a franchise — in a shop owner's words.
+ *  1. Name the six stages a barber moves through — one chair, a booked-out solo barber, a
+ *     small shop, a growing shop, several locations, a franchise — in a shop owner's words.
  *  2. Say, for each stage, which capabilities exist today and which are only planned,
  *     with the real destination that completes each one.
  *
@@ -18,7 +24,13 @@
  * stated, so the UI cannot imply otherwise by accident.
  */
 
-export type BusinessStage = 'starting' | 'growing' | 'established' | 'multi-location' | 'franchise'
+export type BusinessStage =
+  | 'starting'
+  | 'independent-established'
+  | 'growing'
+  | 'established'
+  | 'multi-location'
+  | 'franchise'
 
 /**
  * `available` — a working page in this application does it.
@@ -132,8 +144,66 @@ export const BUSINESS_STAGES: readonly BusinessStageDefinition[] = [
     ],
   },
   {
-    id: 'growing',
+    id: 'independent-established',
     number: 2,
+    label: 'Busy on your own',
+    suits: 'You work alone, you are booked most weeks, and you want to keep the customers you have.',
+    focus: 'Turn first-time customers into regulars, and keep the diary full without working more hours.',
+    capabilities: [
+      {
+        id: 'retention',
+        label: 'Bringing customers back',
+        detail: 'Who is due back and who has drifted away, ready to act on.',
+        availability: 'available',
+        href: '/dashboard/rebooking',
+      },
+      {
+        id: 'rebooking',
+        label: 'Rebooking reminders',
+        detail: 'A nudge to the customers whose usual interval has passed.',
+        availability: 'available',
+        href: '/dashboard/rebooking',
+      },
+      {
+        id: 'analytics',
+        label: 'Deeper numbers',
+        detail: 'Which services actually earn you the most, not just how many you sold.',
+        availability: 'available',
+        href: '/dashboard/analytics',
+      },
+      {
+        id: 'referrals',
+        label: 'Referrals',
+        detail: 'Give a regular a code to pass on, and see who came in because of it.',
+        availability: 'available',
+        href: '/dashboard/growth',
+      },
+      {
+        id: 'marketing',
+        label: 'Marketing campaigns',
+        detail: 'A message to a group of customers, with the audience shown before you send.',
+        availability: 'available',
+        href: '/dashboard/marketing',
+      },
+      {
+        id: 'memberships',
+        label: 'Memberships',
+        detail: 'Regular income from your regulars. The plans and payments run on the server; there is no owner screen for them yet.',
+        availability: 'partial',
+        href: null,
+      },
+      {
+        id: 'gift-cards',
+        label: 'Gift cards',
+        detail: 'Sold and redeemed in the shop, tracked so nothing is paid twice.',
+        availability: 'available',
+        href: '/dashboard/gift-cards',
+      },
+    ],
+  },
+  {
+    id: 'growing',
+    number: 3,
     label: 'Bringing on help',
     suits: 'You are busy enough to add another barber or someone on the front desk.',
     focus: 'Add people without losing control of the diary, the money or the customers.',
@@ -212,7 +282,7 @@ export const BUSINESS_STAGES: readonly BusinessStageDefinition[] = [
   },
   {
     id: 'established',
-    number: 3,
+    number: 4,
     label: 'An established shop',
     suits: 'You have a steady team and want the business to run better, not just busier.',
     focus: 'Make the money predictable and stop good customers drifting away.',
@@ -291,7 +361,7 @@ export const BUSINESS_STAGES: readonly BusinessStageDefinition[] = [
   },
   {
     id: 'multi-location',
-    number: 4,
+    number: 5,
     label: 'More than one shop',
     suits: 'You run, or are about to run, a second location.',
     focus: 'Keep each shop’s bookings and customers separate, and still see the whole picture.',
@@ -344,7 +414,7 @@ export const BUSINESS_STAGES: readonly BusinessStageDefinition[] = [
   },
   {
     id: 'franchise',
-    number: 5,
+    number: 6,
     label: 'A franchise',
     suits: 'You are building a brand that other people run shops under.',
     focus: 'Keep the brand and the standards consistent while each owner runs their own shop.',
@@ -429,7 +499,7 @@ export interface IntentOption {
 }
 
 /**
- * The four directions an owner can declare. `established` is included because a shop
+ * The five directions an owner can declare. `established` is included because a shop
  * that is happy at one location should be able to say so instead of being pushed
  * towards expansion.
  */
@@ -439,6 +509,12 @@ export const INTENT_OPTIONS: readonly IntentOption[] = [
     label: 'I am starting alone',
     detail: 'One chair, and I want the basics right first.',
     stage: 'starting',
+  },
+  {
+    id: 'regulars',
+    label: 'I am busy and working alone',
+    detail: 'The diary is full; I want the regulars to keep coming back.',
+    stage: 'independent-established',
   },
   {
     id: 'hiring',
