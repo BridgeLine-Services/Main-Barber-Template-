@@ -18,6 +18,7 @@
 // ============================================================================
 
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { createHmac, timingSafeEqual } from 'crypto'
 import { isGoogleEnabled } from '@/lib/env-check'
 
@@ -159,28 +160,30 @@ function buildGBPHours(businessHours: Record<string, DayHours> | null | undefine
  * This is the data that gets pushed to Google Business Profile.
  */
 export async function prepareBusinessSyncPayload(businessId: string) {
-  const business = await prisma.business.findUnique({
-    where: { id: businessId },
+  return withTenant(businessId, async (tx) => {
+    const business = await tx.business.findUnique({
+      where: { id: businessId },
+    })
+
+    if (!business) throw new Error('Business not found')
+
+    return {
+      title: business.name,
+      websiteUrl: business.slug ? `https://${business.slug}.vercel.app` : null,
+      primaryPhone: business.phone || null,
+      primaryCategory: { displayName: 'Barber Shop' },
+      address: {
+        addressLines: [business.address].filter(Boolean),
+        locality: business.city || null,
+        administrativeArea: business.state || null,
+        postalCode: business.zipCode || null,
+      },
+      regularHours: buildGBPHours(business.hours as Record<string, DayHours> | null),
+      metadata: {
+        timezone: business.timezone,
+      },
+    }
   })
-
-  if (!business) throw new Error('Business not found')
-
-  return {
-    title: business.name,
-    websiteUrl: business.slug ? `https://${business.slug}.vercel.app` : null,
-    primaryPhone: business.phone || null,
-    primaryCategory: { displayName: 'Barber Shop' },
-    address: {
-      addressLines: [business.address].filter(Boolean),
-      locality: business.city || null,
-      administrativeArea: business.state || null,
-      postalCode: business.zipCode || null,
-    },
-    regularHours: buildGBPHours(business.hours as Record<string, DayHours> | null),
-    metadata: {
-      timezone: business.timezone,
-    },
-  }
 }
 
 /**

@@ -20,17 +20,20 @@
  * public booking promise — no account needed — is preserved.
  */
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import type { Prisma, ShopOrder } from '@prisma/client'
 import { isFeatureEnabledForBusiness } from '@/lib/features'
 
 // ─── Settings ────────────────────────────────────────────────────────────────
 
 export async function getEcommerceSettings(businessId: string) {
-  let settings = await prisma.ecommerceSettings.findUnique({ where: { businessId } })
-  if (!settings) {
-    settings = await prisma.ecommerceSettings.create({ data: { businessId } })
-  }
-  return settings
+  return withTenant(businessId, async (tx) => {
+    let settings = await tx.ecommerceSettings.findUnique({ where: { businessId } })
+    if (!settings) {
+      settings = await tx.ecommerceSettings.create({ data: { businessId } })
+    }
+    return settings
+  })
 }
 
 export async function isStorefrontUsable(businessId: string): Promise<boolean> {
@@ -61,22 +64,24 @@ export interface PublicProduct {
 }
 
 export async function listPublicProducts(businessId: string): Promise<PublicProduct[]> {
-  const products = await prisma.product.findMany({
-    where: { businessId, published: true },
-    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+  return withTenant(businessId, async (tx) => {
+    const products = await tx.product.findMany({
+      where: { businessId, published: true },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    })
+    return products.map((p) => ({
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      description: p.description,
+      category: p.category,
+      productType: p.productType,
+      price: p.price,
+      compareAtPrice: p.compareAtPrice,
+      images: p.images,
+      inStock: p.stock === -1 || p.stock > 0,
+    }))
   })
-  return products.map((p) => ({
-    id: p.id,
-    name: p.name,
-    slug: p.slug,
-    description: p.description,
-    category: p.category,
-    productType: p.productType,
-    price: p.price,
-    compareAtPrice: p.compareAtPrice,
-    images: p.images,
-    inStock: p.stock === -1 || p.stock > 0,
-  }))
 }
 
 // ─── Cart → Order (server-side verification) ──────────────────────────────────
@@ -362,15 +367,17 @@ export async function advanceFulfillment(
   next: 'PROCESSING' | 'SHIPPED' | 'DELIVERED',
   trackingNumber?: string
 ): Promise<ShopOrder> {
-  const order = await prisma.shopOrder.findFirst({ where: { id: orderId, businessId } })
-  if (!order) throw new StorefrontError('order not found', 'NOT_FOUND')
-  const allowed = FULFILLMENT_FLOW[order.status]
-  if (!allowed || !allowed.includes(next)) {
-    throw new StorefrontError(`cannot move ${order.status} order to ${next}`, 'BAD_TRANSITION')
-  }
-  return prisma.shopOrder.update({
-    where: { id: order.id },
-    data: { status: next, ...(trackingNumber ? { trackingNumber } : {}) },
+  return withTenant(businessId, async (tx) => {
+    const order = await tx.shopOrder.findFirst({ where: { id: orderId, businessId } })
+    if (!order) throw new StorefrontError('order not found', 'NOT_FOUND')
+    const allowed = FULFILLMENT_FLOW[order.status]
+    if (!allowed || !allowed.includes(next)) {
+      throw new StorefrontError(`cannot move ${order.status} order to ${next}`, 'BAD_TRANSITION')
+    }
+    return tx.shopOrder.update({
+      where: { id: order.id },
+      data: { status: next, ...(trackingNumber ? { trackingNumber } : {}) },
+    })
   })
 }
 
@@ -386,13 +393,15 @@ export async function listOrders(businessId: string, opts: { status?: ShopOrder[
 }
 
 export async function orderStats(businessId: string) {
-  const byStatus = await prisma.shopOrder.groupBy({
-    by: ['status'],
-    where: { businessId },
-    _count: { _all: true },
-    _sum: { total: true },
+  return withTenant(businessId, async (tx) => {
+    const byStatus = await tx.shopOrder.groupBy({
+      by: ['status'],
+      where: { businessId },
+      _count: { _all: true },
+      _sum: { total: true },
+    })
+    return byStatus.map((g) => ({ status: g.status, count: g._count._all, revenue: g._sum.total ?? 0 }))
   })
-  return byStatus.map((g) => ({ status: g.status, count: g._count._all, revenue: g._sum.total ?? 0 }))
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────

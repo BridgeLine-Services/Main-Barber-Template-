@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import type { BookingSource } from '@prisma/client'
 import { decideAttribution } from '@/lib/growth/referrals'
 import { generateConfirmationNumber, generateCustomerAccessToken } from '@/lib/utils'
@@ -54,26 +55,28 @@ export function businessTimezoneCacheSize(): number {
 }
 
 export async function getBusinessTimezone(businessId: string): Promise<string> {
-  const now = Date.now()
-  const cached = tzCache.get(businessId)
-  if (cached && cached.expiresAt > now) return cached.timezone
+  return withTenant(businessId, async (tx) => {
+    const now = Date.now()
+    const cached = tzCache.get(businessId)
+    if (cached && cached.expiresAt > now) return cached.timezone
 
-  const business = await prisma.business.findUnique({
-    where: { id: businessId },
-    select: { timezone: true },
+    const business = await tx.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true },
+    })
+    const tz = resolveBusinessTimezone(business)
+
+    // Keep the cache from growing without limit on a long-lived instance. The
+    // oldest insertion is dropped first; entries are equivalent, so eviction
+    // only costs one extra query.
+    if (tzCache.size >= TZ_CACHE_MAX_ENTRIES && !tzCache.has(businessId)) {
+      const oldest = tzCache.keys().next()
+      if (!oldest.done) tzCache.delete(oldest.value)
+    }
+
+    tzCache.set(businessId, { timezone: tz, expiresAt: now + TZ_CACHE_TTL_MS })
+    return tz
   })
-  const tz = resolveBusinessTimezone(business)
-
-  // Keep the cache from growing without limit on a long-lived instance. The
-  // oldest insertion is dropped first; entries are equivalent, so eviction
-  // only costs one extra query.
-  if (tzCache.size >= TZ_CACHE_MAX_ENTRIES && !tzCache.has(businessId)) {
-    const oldest = tzCache.keys().next()
-    if (!oldest.done) tzCache.delete(oldest.value)
-  }
-
-  tzCache.set(businessId, { timezone: tz, expiresAt: now + TZ_CACHE_TTL_MS })
-  return tz
 }
 
 /**

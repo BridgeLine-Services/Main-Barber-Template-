@@ -26,6 +26,7 @@
  *     (grace) and expire — the system never fabricates a successful charge.
  */
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import type { Prisma } from '@prisma/client'
 import type {
   Membership,
@@ -41,17 +42,19 @@ export const DEFAULT_RENEWAL_NOTICE_DAYS = 3
 export const DEFAULT_PAST_DUE_GRACE_DAYS = 7
 
 export async function getMembershipSettings(businessId: string): Promise<MembershipSettings> {
-  let settings = await prisma.membershipSettings.findUnique({ where: { businessId } })
-  if (!settings) {
-    settings = await prisma.membershipSettings.create({
-      data: {
-        businessId,
-        renewalNoticeDays: DEFAULT_RENEWAL_NOTICE_DAYS,
-        pastDueGraceDays: DEFAULT_PAST_DUE_GRACE_DAYS,
-      },
-    })
-  }
-  return settings
+  return withTenant(businessId, async (tx) => {
+    let settings = await tx.membershipSettings.findUnique({ where: { businessId } })
+    if (!settings) {
+      settings = await tx.membershipSettings.create({
+        data: {
+          businessId,
+          renewalNoticeDays: DEFAULT_RENEWAL_NOTICE_DAYS,
+          pastDueGraceDays: DEFAULT_PAST_DUE_GRACE_DAYS,
+        },
+      })
+    }
+    return settings
+  })
 }
 
 /** The full fail-closed gate: feature flag AND owner master switch. */
@@ -97,9 +100,11 @@ export function validatePlanInput(input: Partial<PlanInput>): { ok: boolean; err
 }
 
 export async function listPlans(businessId: string, includeInactive = false): Promise<MembershipPlan[]> {
-  return prisma.membershipPlan.findMany({
-    where: { businessId, ...(includeInactive ? {} : { active: true }) },
-    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+  return withTenant(businessId, async (tx) => {
+    return tx.membershipPlan.findMany({
+      where: { businessId, ...(includeInactive ? {} : { active: true }) },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    })
   })
 }
 
@@ -232,37 +237,39 @@ export async function quoteBenefit(
   servicePrice: number,
   now = new Date()
 ): Promise<BenefitQuote | null> {
-  const membership = await prisma.membership.findFirst({
-    where: { businessId, customerId, status: 'ACTIVE' },
-    include: { plan: true },
-  })
-  if (!membership || !isWithinPeriod(membership, now)) return null
+  return withTenant(businessId, async (tx) => {
+    const membership = await tx.membership.findFirst({
+      where: { businessId, customerId, status: 'ACTIVE' },
+      include: { plan: true },
+    })
+    if (!membership || !isWithinPeriod(membership, now)) return null
 
-  const { plan } = membership
-  const visitsRemaining = await includedVisitsRemaining(membership.id, plan, now)
-  const visitCovered = plan.includedVisitsPerPeriod === -1
-    || (plan.includedVisitsPerPeriod > 0 && visitsRemaining > 0)
-  if (visitCovered) {
+    const { plan } = membership
+    const visitsRemaining = await includedVisitsRemaining(membership.id, plan, now)
+    const visitCovered = plan.includedVisitsPerPeriod === -1
+      || (plan.includedVisitsPerPeriod > 0 && visitsRemaining > 0)
+    if (visitCovered) {
+      return {
+        membershipId: membership.id,
+        planName: plan.name,
+        serviceDiscountPercent: plan.serviceDiscountPercent,
+        includedVisitsRemaining: visitsRemaining,
+        visitCovered: true,
+        discountAmount: servicePrice,
+        dueAmount: 0,
+      }
+    }
+    const discountAmount = Math.round(servicePrice * (plan.serviceDiscountPercent / 100) * 100) / 100
     return {
       membershipId: membership.id,
       planName: plan.name,
       serviceDiscountPercent: plan.serviceDiscountPercent,
       includedVisitsRemaining: visitsRemaining,
-      visitCovered: true,
-      discountAmount: servicePrice,
-      dueAmount: 0,
+      visitCovered: false,
+      discountAmount,
+      dueAmount: Math.max(0, Math.round((servicePrice - discountAmount) * 100) / 100),
     }
-  }
-  const discountAmount = Math.round(servicePrice * (plan.serviceDiscountPercent / 100) * 100) / 100
-  return {
-    membershipId: membership.id,
-    planName: plan.name,
-    serviceDiscountPercent: plan.serviceDiscountPercent,
-    includedVisitsRemaining: visitsRemaining,
-    visitCovered: false,
-    discountAmount,
-    dueAmount: Math.max(0, Math.round((servicePrice - discountAmount) * 100) / 100),
-  }
+  })
 }
 
 async function includedVisitsRemaining(
@@ -329,21 +336,23 @@ export async function cancelMembership(
   reason: string | null,
   now = new Date()
 ): Promise<Membership> {
-  const membership = await prisma.membership.findFirst({ where: { id: membershipId, businessId } })
-  if (!membership) throw new MembershipError('Membership not found', 'NOT_FOUND')
-  if (membership.status !== 'PENDING' && membership.status !== 'ACTIVE' && membership.status !== 'PAST_DUE') {
-    throw new MembershipError(`Membership is ${membership.status} and cannot be canceled`, 'BAD_STATE')
-  }
-  // PENDING memberships never activated — end immediately.
-  const immediate = membership.status === 'PENDING'
-  return prisma.membership.update({
-    where: { id: membership.id },
-    data: {
-      autoRenew: false,
-      canceledAt: now,
-      cancelReason: reason,
-      ...(immediate && { status: 'CANCELED' as MembershipStatus, endedAt: now }),
-    },
+  return withTenant(businessId, async (tx) => {
+    const membership = await tx.membership.findFirst({ where: { id: membershipId, businessId } })
+    if (!membership) throw new MembershipError('Membership not found', 'NOT_FOUND')
+    if (membership.status !== 'PENDING' && membership.status !== 'ACTIVE' && membership.status !== 'PAST_DUE') {
+      throw new MembershipError(`Membership is ${membership.status} and cannot be canceled`, 'BAD_STATE')
+    }
+    // PENDING memberships never activated — end immediately.
+    const immediate = membership.status === 'PENDING'
+    return tx.membership.update({
+      where: { id: membership.id },
+      data: {
+        autoRenew: false,
+        canceledAt: now,
+        cancelReason: reason,
+        ...(immediate && { status: 'CANCELED' as MembershipStatus, endedAt: now }),
+      },
+    })
   })
 }
 
@@ -364,53 +373,55 @@ export interface RenewalOutcome {
  *   PAST_DUE + grace elapsed              -> EXPIRED
  */
 export async function processMembershipPeriodEnds(businessId: string, now = new Date()): Promise<RenewalOutcome> {
-  const settings = await getMembershipSettings(businessId)
-  const outcome: RenewalOutcome = { processed: 0, renewed: 0, pastDue: 0, expired: 0, canceled: 0 }
+  return withTenant(businessId, async (tx) => {
+    const settings = await getMembershipSettings(businessId)
+    const outcome: RenewalOutcome = { processed: 0, renewed: 0, pastDue: 0, expired: 0, canceled: 0 }
 
-  const dueEnd = await prisma.membership.findMany({
-    where: {
-      businessId,
-      status: 'ACTIVE',
-      autoRenew: true,
-      currentPeriodEnd: { lte: now },
-    },
-    select: { id: true },
-  })
-  for (const m of dueEnd) {
-    // When a provider subscription exists, its invoice webhooks drive the
-    // renewal; here we only mark the period lapsed honestly.
-    await prisma.membership.update({ where: { id: m.id }, data: { status: 'PAST_DUE' } })
-    outcome.processed++
-    outcome.pastDue++
-  }
-
-  const dueCancel = await prisma.membership.findMany({
-    where: { businessId, status: 'ACTIVE', autoRenew: false, currentPeriodEnd: { lte: now } },
-    select: { id: true },
-  })
-  for (const m of dueCancel) {
-    await prisma.membership.update({
-      where: { id: m.id },
-      data: { status: 'CANCELED', endedAt: now },
+    const dueEnd = await tx.membership.findMany({
+      where: {
+        businessId,
+        status: 'ACTIVE',
+        autoRenew: true,
+        currentPeriodEnd: { lte: now },
+      },
+      select: { id: true },
     })
-    outcome.processed++
-    outcome.canceled++
-  }
+    for (const m of dueEnd) {
+      // When a provider subscription exists, its invoice webhooks drive the
+      // renewal; here we only mark the period lapsed honestly.
+      await tx.membership.update({ where: { id: m.id }, data: { status: 'PAST_DUE' } })
+      outcome.processed++
+      outcome.pastDue++
+    }
 
-  const graceEnd = new Date(now.getTime() - settings.pastDueGraceDays * 86400000)
-  const expired = await prisma.membership.findMany({
-    where: { businessId, status: 'PAST_DUE', currentPeriodEnd: { lt: graceEnd } },
-    select: { id: true },
-  })
-  for (const m of expired) {
-    await prisma.membership.update({
-      where: { id: m.id },
-      data: { status: 'EXPIRED', endedAt: now },
+    const dueCancel = await tx.membership.findMany({
+      where: { businessId, status: 'ACTIVE', autoRenew: false, currentPeriodEnd: { lte: now } },
+      select: { id: true },
     })
-    outcome.processed++
-    outcome.expired++
-  }
-  return outcome
+    for (const m of dueCancel) {
+      await tx.membership.update({
+        where: { id: m.id },
+        data: { status: 'CANCELED', endedAt: now },
+      })
+      outcome.processed++
+      outcome.canceled++
+    }
+
+    const graceEnd = new Date(now.getTime() - settings.pastDueGraceDays * 86400000)
+    const expired = await tx.membership.findMany({
+      where: { businessId, status: 'PAST_DUE', currentPeriodEnd: { lt: graceEnd } },
+      select: { id: true },
+    })
+    for (const m of expired) {
+      await tx.membership.update({
+        where: { id: m.id },
+        data: { status: 'EXPIRED', endedAt: now },
+      })
+      outcome.processed++
+      outcome.expired++
+    }
+    return outcome
+  })
 }
 
 // ─── Recurring billing (Stripe Subscriptions) — see stripe-subscriptions.ts ──

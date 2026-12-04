@@ -1,5 +1,6 @@
 import type { CampaignAudience } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { campaignPostalAddress, createUnsubscribeUrl } from '@/lib/email-marketing'
 import { inZone } from '@/lib/calendar-tz'
 import { DEFAULT_BUSINESS_TIMEZONE } from '@/lib/timezone'
@@ -272,62 +273,64 @@ export async function createCampaign(businessId: string, data: {
  * Send a campaign to all matching customers.
  */
 export async function sendCampaign(businessId: string, campaignId: string) {
-  const campaign = await prisma.marketingCampaign.findFirst({
-    where: { id: campaignId, businessId },
-  })
+  return withTenant(businessId, async (tx) => {
+    const campaign = await tx.marketingCampaign.findFirst({
+      where: { id: campaignId, businessId },
+    })
 
-  if (!campaign) throw new Error('Campaign not found')
+    if (!campaign) throw new Error('Campaign not found')
 
-  const business = await prisma.business.findUnique({
-    where: { id: businessId },
-    select: { name: true, address: true, city: true, state: true, zipCode: true },
-  })
-  const postalAddress = business ? campaignPostalAddress(business) : null
-  if (!postalAddress) throw new Error('Campaign sending is blocked until the business postal address is configured.')
+    const business = await tx.business.findUnique({
+      where: { id: businessId },
+      select: { name: true, address: true, city: true, state: true, zipCode: true },
+    })
+    const postalAddress = business ? campaignPostalAddress(business) : null
+    if (!postalAddress) throw new Error('Campaign sending is blocked until the business postal address is configured.')
 
-  const cfg = campaign.audienceConfig
-  const audienceConfig =
-    cfg && typeof cfg === 'object' && !Array.isArray(cfg)
-      ? { barberId: (cfg as { barberId?: string }).barberId, serviceId: (cfg as { serviceId?: string }).serviceId }
-      : undefined
-  const targets = await resolveCampaignAudience(businessId, campaign.audience, audienceConfig)
+    const cfg = campaign.audienceConfig
+    const audienceConfig =
+      cfg && typeof cfg === 'object' && !Array.isArray(cfg)
+        ? { barberId: (cfg as { barberId?: string }).barberId, serviceId: (cfg as { serviceId?: string }).serviceId }
+        : undefined
+    const targets = await resolveCampaignAudience(businessId, campaign.audience, audienceConfig)
 
-  const data = targets.flatMap((target) => {
-    const rows = []
-      if (target.email && target.emailOptOut !== true) {
-      rows.push({ appointmentId: null, customerId: target.customerId, channel: 'EMAIL' as const, type: 'MARKETING_CAMPAIGN' as const, recipient: target.email, subject: campaign.subject, content: `${campaign.body}\n\n---\n${business?.name || 'This business'}\n${postalAddress}\nUnsubscribe: ${createUnsubscribeUrl(businessId, target.customerId)}`, status: 'PENDING' as const, businessId })
+    const data = targets.flatMap((target) => {
+      const rows = []
+        if (target.email && target.emailOptOut !== true) {
+        rows.push({ appointmentId: null, customerId: target.customerId, channel: 'EMAIL' as const, type: 'MARKETING_CAMPAIGN' as const, recipient: target.email, subject: campaign.subject, content: `${campaign.body}\n\n---\n${business?.name || 'This business'}\n${postalAddress}\nUnsubscribe: ${createUnsubscribeUrl(businessId, target.customerId)}`, status: 'PENDING' as const, businessId })
+      }
+      if (target.phone && target.marketingSmsConsent === true) rows.push({ appointmentId: null, customerId: target.customerId, channel: 'SMS' as const, type: 'MARKETING_CAMPAIGN' as const, recipient: target.phone, subject: campaign.subject, content: `${campaign.subject}\n\n${campaign.body}`, status: 'PENDING' as const, businessId })
+      return rows
+    })
+    if (data.length > 0) {
+      await tx.notificationLog.createMany({ data })
     }
-    if (target.phone && target.marketingSmsConsent === true) rows.push({ appointmentId: null, customerId: target.customerId, channel: 'SMS' as const, type: 'MARKETING_CAMPAIGN' as const, recipient: target.phone, subject: campaign.subject, content: `${campaign.subject}\n\n${campaign.body}`, status: 'PENDING' as const, businessId })
-    return rows
-  })
-  if (data.length > 0) {
-    await prisma.notificationLog.createMany({ data })
-  }
 
-  // Update campaign status
-  await prisma.marketingCampaign.update({
-    where: { id: campaignId },
-    data: {
-      status: 'SENT',
-      sentAt: new Date(),
-      recipientCount: targets.length,
-    },
-  })
-
-  // Audit log
-  try {
-    await prisma.auditLog.create({
+    // Update campaign status
+    await tx.marketingCampaign.update({
+      where: { id: campaignId },
       data: {
-        businessId,
-        action: 'CAMPAIGN_SENT',
-        entityType: 'MarketingCampaign',
-        entityId: campaignId,
-        newValues: { recipientCount: targets.length },
+        status: 'SENT',
+        sentAt: new Date(),
+        recipientCount: targets.length,
       },
     })
-  } catch (_e) {
-    // Non-critical
-  }
 
-  return { sent: targets.length }
+    // Audit log
+    try {
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          action: 'CAMPAIGN_SENT',
+          entityType: 'MarketingCampaign',
+          entityId: campaignId,
+          newValues: { recipientCount: targets.length },
+        },
+      })
+    } catch (_e) {
+      // Non-critical
+    }
+
+    return { sent: targets.length }
+  })
 }

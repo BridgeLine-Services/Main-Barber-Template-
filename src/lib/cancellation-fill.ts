@@ -17,6 +17,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { sendWaitlistSlotNotification, isEmailConfigured } from '@/lib/notifications'
 import { isTwilioConfigured } from '@/lib/twilio'
 import { getBusinessTimezone } from '@/lib/availability'
@@ -193,41 +194,43 @@ export function rankWaitlistCandidates(
  * - the slot has been re-booked by someone else (availability re-check).
  */
 export async function getOpeningForAppointment(businessId: string, appointmentId: string): Promise<OpeningSlot | null> {
-  const appointment = await prisma.appointment.findFirst({
-    where: { id: appointmentId, businessId },
-    include: { barber: { select: { id: true, name: true } }, service: { select: { id: true, name: true } } },
-  })
-  if (!appointment) return null
-  if (appointment.status !== 'CANCELLED') return null
+  return withTenant(businessId, async (tx) => {
+    const appointment = await tx.appointment.findFirst({
+      where: { id: appointmentId, businessId },
+      include: { barber: { select: { id: true, name: true } }, service: { select: { id: true, name: true } } },
+    })
+    if (!appointment) return null
+    if (appointment.status !== 'CANCELLED') return null
 
-  const now = new Date()
-  if (appointment.startTime <= now) return null
+    const now = new Date()
+    if (appointment.startTime <= now) return null
 
-  const conflicting = await prisma.appointment.findFirst({
-    where: {
+    const conflicting = await tx.appointment.findFirst({
+      where: {
+        businessId,
+        barberId: appointment.barberId,
+        status: { in: ['PENDING', 'CONFIRMED', 'RESCHEDULED'] },
+        startTime: { lt: appointment.endTime },
+        endTime: { gt: appointment.startTime },
+      },
+      select: { id: true },
+    })
+    if (conflicting) return null
+
+    const timezone = await getBusinessTimezone(businessId)
+
+    return {
+      appointmentId: appointment.id,
       businessId,
       barberId: appointment.barberId,
-      status: { in: ['PENDING', 'CONFIRMED', 'RESCHEDULED'] },
-      startTime: { lt: appointment.endTime },
-      endTime: { gt: appointment.startTime },
-    },
-    select: { id: true },
+      barberName: appointment.barber.name,
+      serviceId: appointment.serviceId,
+      serviceName: appointment.service.name,
+      startTime: appointment.startTime,
+      endTime: appointment.endTime,
+      timezone,
+    }
   })
-  if (conflicting) return null
-
-  const timezone = await getBusinessTimezone(businessId)
-
-  return {
-    appointmentId: appointment.id,
-    businessId,
-    barberId: appointment.barberId,
-    barberName: appointment.barber.name,
-    serviceId: appointment.serviceId,
-    serviceName: appointment.service.name,
-    startTime: appointment.startTime,
-    endTime: appointment.endTime,
-    timezone,
-  }
 }
 
 /**

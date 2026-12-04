@@ -54,16 +54,7 @@
     "src/components/customer/home/CustomerHomepage.tsx",
     "src/lib/auth-helpers.ts",
     "src/lib/auth.ts",
-    "src/lib/availability.ts",
-    "src/lib/cancellation-fill.ts",
-    "src/lib/daily-operations.ts",
-    "src/lib/ecommerce.ts",
     "src/lib/generate-page-metadata.ts",
-    "src/lib/google-business.ts",
-    "src/lib/marketing.ts",
-    "src/lib/memberships.ts",
-    "src/lib/multi-location.ts",
-    "src/lib/onboarding.ts",
     "src/lib/organization/announcement-channels.ts",
     "src/lib/organization/announcement-delivery.ts",
     "src/lib/organization/assignment-service.ts",
@@ -79,7 +70,6 @@
     "src/lib/payments/providers/stripe.ts",
     "src/lib/provision-business.ts",
     "src/lib/recurring.ts",
-    "src/lib/review-requests.ts",
     "src/lib/website-content.ts"
   ]
 }

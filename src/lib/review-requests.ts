@@ -15,6 +15,7 @@
 
 import { ReviewRequestStatus, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { isFeatureEnabled, isFeatureEnabledForBusiness } from '@/lib/features'
 import { sanitizeErrorMessage } from '@/lib/notifications'
 
@@ -54,14 +55,16 @@ export const DEFAULT_REVIEW_TEMPLATE =
   'Hi {{customerFirstName}}, thanks for visiting {{shopName}}! We hope you loved your {{serviceName}}. If you have a moment, an honest review helps us a lot: {{reviewLink}}'
 
 export async function getReviewRequestSettings(businessId: string): Promise<ReviewRequestSettingsRow> {
-  const row = await prisma.reviewRequestSettings.findUnique({ where: { businessId } })
-  return {
-    enabled: row?.enabled ?? false,
-    destinationUrl: row?.destinationUrl ?? null,
-    delayHours: row?.delayHours ?? REVIEW_DELAY_DEFAULT_HOURS,
-    emailSubject: row?.emailSubject ?? null,
-    messageTemplate: row?.messageTemplate ?? null,
-  }
+  return withTenant(businessId, async (tx) => {
+    const row = await tx.reviewRequestSettings.findUnique({ where: { businessId } })
+    return {
+      enabled: row?.enabled ?? false,
+      destinationUrl: row?.destinationUrl ?? null,
+      delayHours: row?.delayHours ?? REVIEW_DELAY_DEFAULT_HOURS,
+      emailSubject: row?.emailSubject ?? null,
+      messageTemplate: row?.messageTemplate ?? null,
+    }
+  })
 }
 
 /** Validate an external review destination. HTTPS only, no credentials,
@@ -96,51 +99,53 @@ export async function updateReviewRequestSettings(
   businessId: string,
   input: SettingsUpdateInput
 ): Promise<SettingsUpdateResult> {
-  const warnings: string[] = []
-  const delayHours = Math.min(
-    REVIEW_DELAY_MAX_HOURS,
-    Math.max(REVIEW_DELAY_MIN_HOURS, Math.floor(input.delayHours))
-  )
-
-  let destinationUrl: string | null = null
-  if (input.destinationUrl !== undefined && input.destinationUrl !== null && input.destinationUrl.trim() !== '') {
-    if (!isValidReviewDestination(input.destinationUrl)) {
-      throw new ReviewRequestError('INVALID_DESTINATION', 'Review destination must be a valid HTTPS URL')
-    }
-    destinationUrl = input.destinationUrl.trim()
-  }
-
-  // Only safe variables survive rendering; template stays plain text.
-  const messageTemplate = input.messageTemplate?.trim() || null
-  if (messageTemplate && messageTemplate.length > 2000) {
-    throw new ReviewRequestError('INVALID_TEMPLATE', 'Message template is too long (max 2000 characters)')
-  }
-  const emailSubject = input.emailSubject?.trim() || null
-  if (emailSubject && emailSubject.length > 200) {
-    throw new ReviewRequestError('INVALID_SUBJECT', 'Email subject is too long (max 200 characters)')
-  }
-
-  if (input.enabled && !destinationUrl) {
-    warnings.push(
-      'Requests are enabled but no review destination is configured — delivery stays suppressed until a valid HTTPS destination is saved.'
+  return withTenant(businessId, async (tx) => {
+    const warnings: string[] = []
+    const delayHours = Math.min(
+      REVIEW_DELAY_MAX_HOURS,
+      Math.max(REVIEW_DELAY_MIN_HOURS, Math.floor(input.delayHours))
     )
-  }
 
-  const settings = await prisma.reviewRequestSettings.upsert({
-    where: { businessId },
-    create: { businessId, enabled: input.enabled, destinationUrl, delayHours, emailSubject, messageTemplate },
-    update: { enabled: input.enabled, destinationUrl, delayHours, emailSubject, messageTemplate },
+    let destinationUrl: string | null = null
+    if (input.destinationUrl !== undefined && input.destinationUrl !== null && input.destinationUrl.trim() !== '') {
+      if (!isValidReviewDestination(input.destinationUrl)) {
+        throw new ReviewRequestError('INVALID_DESTINATION', 'Review destination must be a valid HTTPS URL')
+      }
+      destinationUrl = input.destinationUrl.trim()
+    }
+
+    // Only safe variables survive rendering; template stays plain text.
+    const messageTemplate = input.messageTemplate?.trim() || null
+    if (messageTemplate && messageTemplate.length > 2000) {
+      throw new ReviewRequestError('INVALID_TEMPLATE', 'Message template is too long (max 2000 characters)')
+    }
+    const emailSubject = input.emailSubject?.trim() || null
+    if (emailSubject && emailSubject.length > 200) {
+      throw new ReviewRequestError('INVALID_SUBJECT', 'Email subject is too long (max 200 characters)')
+    }
+
+    if (input.enabled && !destinationUrl) {
+      warnings.push(
+        'Requests are enabled but no review destination is configured — delivery stays suppressed until a valid HTTPS destination is saved.'
+      )
+    }
+
+    const settings = await tx.reviewRequestSettings.upsert({
+      where: { businessId },
+      create: { businessId, enabled: input.enabled, destinationUrl, delayHours, emailSubject, messageTemplate },
+      update: { enabled: input.enabled, destinationUrl, delayHours, emailSubject, messageTemplate },
+    })
+    return {
+      settings: {
+        enabled: settings.enabled,
+        destinationUrl: settings.destinationUrl,
+        delayHours: settings.delayHours,
+        emailSubject: settings.emailSubject,
+        messageTemplate: settings.messageTemplate,
+      },
+      warnings,
+    }
   })
-  return {
-    settings: {
-      enabled: settings.enabled,
-      destinationUrl: settings.destinationUrl,
-      delayHours: settings.delayHours,
-      emailSubject: settings.emailSubject,
-      messageTemplate: settings.messageTemplate,
-    },
-    warnings,
-  }
 }
 
 export class ReviewRequestError extends Error {
@@ -596,40 +601,42 @@ export interface ReviewRequestSummary {
 }
 
 export async function getReviewRequestSummary(businessId: string): Promise<ReviewRequestSummary> {
-  const [counts, settings, feature, lastSent, lastProcessed] = await Promise.all([
-    prisma.reviewRequest.groupBy({
-      by: ['status'],
-      where: { businessId },
-      _count: { _all: true },
-    }),
-    getReviewRequestSettings(businessId),
-    isFeatureEnabledForBusiness(businessId, 'reviewRequests'),
-    prisma.reviewRequest.findFirst({
-      where: { businessId, status: 'SENT' },
-      orderBy: { sentAt: 'desc' },
-      select: { sentAt: true },
-    }),
-    prisma.reviewRequest.findFirst({
-      where: { businessId },
-      orderBy: { updatedAt: 'desc' },
-      select: { updatedAt: true },
-    }),
-  ])
-  const by = (status: ReviewRequestStatus) =>
-    counts.find((c) => c.status === status)?._count._all ?? 0
-  return {
-    pending: by('PENDING'),
-    processing: by('PROCESSING'),
-    sent: by('SENT'),
-    failed: by('FAILED'),
-    suppressed: by('SUPPRESSED'),
-    cancelled: by('CANCELLED'),
-    lastSentAt: lastSent?.sentAt?.toISOString() ?? null,
-    lastProcessedAt: lastProcessed?.updatedAt.toISOString() ?? null,
-    enabled: settings.enabled && feature,
-    delayHours: settings.delayHours,
-    destinationConfigured: isValidReviewDestination(settings.destinationUrl),
-  }
+  return withTenant(businessId, async (tx) => {
+    const [counts, settings, feature, lastSent, lastProcessed] = await Promise.all([
+      tx.reviewRequest.groupBy({
+        by: ['status'],
+        where: { businessId },
+        _count: { _all: true },
+      }),
+      getReviewRequestSettings(businessId),
+      isFeatureEnabledForBusiness(businessId, 'reviewRequests'),
+      tx.reviewRequest.findFirst({
+        where: { businessId, status: 'SENT' },
+        orderBy: { sentAt: 'desc' },
+        select: { sentAt: true },
+      }),
+      tx.reviewRequest.findFirst({
+        where: { businessId },
+        orderBy: { updatedAt: 'desc' },
+        select: { updatedAt: true },
+      }),
+    ])
+    const by = (status: ReviewRequestStatus) =>
+      counts.find((c) => c.status === status)?._count._all ?? 0
+    return {
+      pending: by('PENDING'),
+      processing: by('PROCESSING'),
+      sent: by('SENT'),
+      failed: by('FAILED'),
+      suppressed: by('SUPPRESSED'),
+      cancelled: by('CANCELLED'),
+      lastSentAt: lastSent?.sentAt?.toISOString() ?? null,
+      lastProcessedAt: lastProcessed?.updatedAt.toISOString() ?? null,
+      enabled: settings.enabled && feature,
+      delayHours: settings.delayHours,
+      destinationConfigured: isValidReviewDestination(settings.destinationUrl),
+    }
+  })
 }
 
 export interface ReviewRequestListRow {

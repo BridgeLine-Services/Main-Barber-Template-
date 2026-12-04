@@ -6,24 +6,27 @@
 // ============================================================================
 
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 
 /**
  * Get all locations for a business (parent + children)
  */
 export async function getBusinessLocations(businessId: string) {
-  const business = await prisma.business.findUnique({
-    where: { id: businessId },
-    select: { id: true, name: true, slug: true },
-  })
+  return withTenant(businessId, async (tx) => {
+    const business = await tx.business.findUnique({
+      where: { id: businessId },
+      select: { id: true, name: true, slug: true },
+    })
 
-  if (!business) return []
+    if (!business) return []
 
-  // Check if this business has a parent (it's a child location)
-  // Check if it has children (it's a parent)
-  // Currently the schema doesn't have a parentId field, so we return just the business
-  // This is the placeholder for when multi-location is enabled via schema migration
+    // Check if this business has a parent (it's a child location)
+    // Check if it has children (it's a parent)
+    // Currently the schema doesn't have a parentId field, so we return just the business
+    // This is the placeholder for when multi-location is enabled via schema migration
   
-  return [business]
+    return [business]
+  })
 }
 
 /**
@@ -68,17 +71,19 @@ export async function switchBusinessContext(userId: string, businessId: string) 
  * Get aggregated metrics across all locations
  */
 export async function getMultiLocationMetrics(businessId: string) {
-  // For now, single-location — returns metrics for just this business
-  const [appointmentCount, customerCount, barberCount] = await Promise.all([
-    prisma.appointment.count({ where: { businessId } }),
-    prisma.customer.count({ where: { businessId, archivedAt: null } }),
-    prisma.barber.count({ where: { businessId, isActive: true } }),
-  ])
+  return withTenant(businessId, async (tx) => {
+    // For now, single-location — returns metrics for just this business
+    const [appointmentCount, customerCount, barberCount] = await Promise.all([
+      tx.appointment.count({ where: { businessId } }),
+      tx.customer.count({ where: { businessId, archivedAt: null } }),
+      tx.barber.count({ where: { businessId, isActive: true } }),
+    ])
 
-  return {
-    locations: 1,
-    totalAppointments: appointmentCount,
-    totalCustomers: customerCount,
-    totalBarbers: barberCount,
-  }
+    return {
+      locations: 1,
+      totalAppointments: appointmentCount,
+      totalCustomers: customerCount,
+      totalBarbers: barberCount,
+    }
+  })
 }

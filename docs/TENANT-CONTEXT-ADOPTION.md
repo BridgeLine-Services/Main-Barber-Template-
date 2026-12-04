@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 30 | opens or joins a tenant transaction itself |
+| Calls a context helper | 40 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 81 | filters by tenant, runs on the global client |
+| Filter only | 71 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -28,18 +28,14 @@ when a file is added to it without a decision, so it can only shrink by design.
 
 | File | Operations | Models |
 | --- | --- | --- |
-| `src/lib/memberships.ts` | 38 | customer, membership, membershipPlan, membershipSettings, membershipUsage, +1 |
-| `src/lib/ecommerce.ts` | 26 | business, ecommerceSettings, orderItem, payment, product, +1 |
 | `src/lib/organization/report-query.ts` | 14 | appointment, barber, businessExpense, businessExpenseSettings, commissionEntry, +5 |
 | `src/lib/payments/providers/stripe.ts` | 9 | payment |
 | `src/lib/payments/providers/in-person.ts` | 7 | payment |
 | `src/lib/organization/scheduled-report.ts` | 4 | organizationConfigAudit, organizationLocation, organizationReportingConfiguration |
 | `src/components/analytics/UtilisationSummary.tsx` | 3 | appointment, membership, schedule |
 | `src/app/(dashboard)/dashboard/ecommerce/page.tsx` | 1 | product |
-| `src/lib/availability.ts` | 46 | appointment, appointmentIntakeResponse, auditLog, availabilityOverride, barber, +10 |
 | `src/lib/organization/location-service.ts` | 27 | appointment, barber, business, commissionEntry, customer, +7 |
 | `src/lib/organization/employee-groups.ts` | 20 | organizationConfigAudit, organizationEmployeeGroup, organizationEmployeeGroupMember, organizationLocation, organizationMember, +2 |
-| `src/lib/review-requests.ts` | 19 | appointment, business, reviewRequest, reviewRequestSettings |
 | `src/lib/organization/invitations.ts` | 17 | auditLog, notificationLog, organizationInvitation, organizationMember, user |
 | `src/lib/provision-business.ts` | 15 | barber, barberService, business, schedule, service, +1 |
 | `scripts/qa-gallery-states.mjs` | 14 | business, mediaAsset, websiteContent |
@@ -48,16 +44,12 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/lib/organization/assignment-service.ts` | 12 | organizationConfigAudit, organizationLocation, staffLocationAssignment, user |
 | `src/lib/organization/franchise-ownership.ts` | 12 | organizationConfigAudit, organizationLocation, organizationMember, staffLocationAssignment |
 | `src/components/customer/home/CustomerHomepage.tsx` | 11 | barber, beforeAfterPair, faq, mediaAsset, review, +1 |
-| `src/lib/marketing.ts` | 10 | auditLog, barber, business, customer, marketingCampaign, +2 |
 | `src/lib/organization/staff-sms-consent.ts` | 10 | organizationLocation, organizationMember, staffLocationAssignment, staffSmsConsent, user |
 | `scripts/seed-portfolio-qa.ts` | 9 | barber, beforeAfterPair, business, mediaAsset, service |
 | `src/app/(dashboard)/dashboard/growth/performance/page.tsx` | 8 | appointment, barber, commissionEntry, commissionSettings, payment, +2 |
 | `src/app/(dashboard)/dashboard/organization/structure/page.tsx` | 8 | organizationAnnouncement, organizationBrandSettings, organizationLocation, organizationServicePriceException, organizationServiceTemplate, +2 |
 | `src/app/platform/actions.ts` | 8 | business, user |
-| `src/lib/cancellation-fill.ts` | 7 | appointment, business, waitlistEntry |
-| `src/lib/daily-operations.ts` | 7 | appointment, availabilityOverride, barber, barberService, blockedTime, +2 |
 | `src/app/(dashboard)/dashboard/seo-health/page.tsx` | 6 | barber, business, businessSEO, mediaAsset, service, +1 |
-| `src/lib/onboarding.ts` | 6 | barber, business, service, user |
 | `src/lib/organization/brand-settings-service.ts` | 6 | organizationBrandSettings, organizationConfigAudit, organizationLocation |
 | `scripts/qa-featured-work.mjs` | 5 | business, websiteContent |
 | `scripts/qa-screens.mjs` | 5 | business, websiteContent |
@@ -66,7 +58,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/getting-started/page.tsx` | 5 | barber, business, service, user, websiteContent |
 | `src/app/(dashboard)/dashboard/my-numbers/page.tsx` | 5 | appointment, barber, service |
 | `src/lib/auth.ts` | 5 | auditLog, user |
-| `src/lib/multi-location.ts` | 5 | appointment, barber, business, customer, user |
 | `src/lib/recurring.ts` | 5 | auditLog, blockedTime, business, businessClosure, schedule |
 | `scripts/qa-dash.mjs` | 4 | websiteContent |
 | `src/app/(customer)/gallery/page.tsx` | 4 | mediaAsset, service, websiteContent |
@@ -79,7 +70,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/no-shows/page.tsx` | 3 | appointment, noShowPolicy |
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | barber, service, user |
 | `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | barber, blockedTime, schedule |
-| `src/lib/google-business.ts` | 3 | business, review |
 | `src/app/(customer)/barbers/page.tsx` | 2 | barber, websiteContent |
 | `src/app/(customer)/layout.tsx` | 2 | businessSEO, websiteContent |
 | `src/app/(customer)/page.tsx` | 2 | businessSEO, websiteContent |
@@ -118,17 +108,26 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/app/(dashboard)/dashboard/reliability/page.tsx` (helper)
 - `src/lib/advanced-schedule.ts` (helper)
 - `src/lib/analytics.ts` (helper)
+- `src/lib/availability.ts` (helper)
 - `src/lib/business.ts` (helper)
+- `src/lib/cancellation-fill.ts` (helper)
 - `src/lib/commissions.ts` (helper)
 - `src/lib/customer-intelligence.ts` (helper)
 - `src/lib/customer-link.ts` (helper)
+- `src/lib/daily-operations.ts` (helper)
+- `src/lib/ecommerce.ts` (helper)
 - `src/lib/features.ts` (helper)
 - `src/lib/gift-cards.ts` (helper)
+- `src/lib/google-business.ts` (helper)
 - `src/lib/growth/referral-booking.ts` (helper)
 - `src/lib/growth/referral-ledger.ts` (helper)
 - `src/lib/growth/stage-store.ts` (helper)
 - `src/lib/inventory.ts` (helper)
 - `src/lib/loyalty.ts` (helper)
+- `src/lib/marketing.ts` (helper)
+- `src/lib/memberships.ts` (helper)
+- `src/lib/multi-location.ts` (helper)
+- `src/lib/onboarding.ts` (helper)
 - `src/lib/organization/resolve.ts` (helper)
 - `src/lib/organization/service-template-service.ts` (helper)
 - `src/lib/payments/pos.ts` (helper)
@@ -138,6 +137,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/production-readiness.ts` (helper)
 - `src/lib/rebooking-engine.ts` (helper)
 - `src/lib/retention-dashboard.ts` (helper)
+- `src/lib/review-requests.ts` (helper)
 - `src/lib/shop-reset.ts` (helper)
 - `src/lib/tenant-context.ts` (helper)
 - `src/lib/tenant.ts` (helper)
