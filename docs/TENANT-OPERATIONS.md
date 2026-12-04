@@ -86,7 +86,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(dashboard)/dashboard/organization/structure/page.tsx` | 8 | 0 | organizationAnnouncement, organizationBrandSettings, organizationLocation, organizationServicePriceException, +3 | scoped |
 | `src/app/(dashboard)/dashboard/page.tsx` | 2 | 0 | appointment, business | scoped |
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | 0 | barber, service, user | scoped |
-| `src/app/(dashboard)/dashboard/reliability/page.tsx` | 3 | 0 | backupRun, maintenanceAction, restoreDrill | scoped |
+| `src/app/(dashboard)/dashboard/reliability/page.tsx` | 4 | 0 | backupRun, maintenanceAction, restoreDrill | scoped |
 | `src/app/(dashboard)/dashboard/reviews/page.tsx` | 2 | 0 | barber, review | scoped |
 | `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | 0 | barber, blockedTime, schedule | scoped |
 | `src/app/(dashboard)/dashboard/seo-health/page.tsx` | 6 | 0 | barber, business, businessSEO, mediaAsset, +2 | scoped |
@@ -163,7 +163,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/lib/shop-reset.ts` | 31 | 0 | appointment, availabilityOverride, barber, barberRewardProgram, +20 | scoped |
 | `src/lib/tenant-context.ts` | 0 | 4 | — | contextual |
 | `src/lib/tenant.ts` | 8 | 1 | business | scoped |
-| `src/lib/time-clock.ts` | 23 | 1 | barber, barberTimeClockAccess, timeClockBreak, timeClockEntry, +2 | scoped |
+| `src/lib/time-clock.ts` | 22 | 1 | barber, barberTimeClockAccess, timeClockBreak, timeClockEntry, +2 | scoped |
 | `src/lib/two-factor-enrollment.ts` | 11 | 0 | twoFactorRecoveryCode, user | global (reviewed) |
 | `src/lib/website-content.ts` | 2 | 0 | websiteContent | scoped |
 

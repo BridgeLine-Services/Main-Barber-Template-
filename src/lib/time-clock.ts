@@ -20,6 +20,7 @@
  * Postgres RLS; this keeps application reads scoped too).
  */
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { DateTime } from 'luxon'
 import type { Barber, PayPeriodType, Prisma, TimeClockSettings } from '@prisma/client'
 
@@ -27,9 +28,13 @@ import type { Barber, PayPeriodType, Prisma, TimeClockSettings } from '@prisma/c
 
 /** Shop-level settings, lazily created with the documented defaults. */
 export async function getTimeClockSettings(businessId: string): Promise<TimeClockSettings> {
-  const existing = await prisma.timeClockSettings.findUnique({ where: { businessId } })
-  if (existing) return existing
-  return prisma.timeClockSettings.create({ data: { businessId } })
+  // Read-then-create in one transaction: two first visits at the same moment must not race to
+  // create the settings row twice.
+  return withTenant(businessId, async (tx) => {
+    const existing = await tx.timeClockSettings.findUnique({ where: { businessId } })
+    if (existing) return existing
+    return tx.timeClockSettings.create({ data: { businessId } })
+  })
 }
 
 /** Owner (or platform owner) manages time clock configuration & reports. */
@@ -40,7 +45,7 @@ export function canManageTimeClock(role: string): boolean {
 /** Per-barber access row, lazily created with the defaults (eligible, no
  *  team view). A missing row means the barber's default state. */
 export async function getBarberAccess(businessId: string, barberId: string) {
-  const existing = await prisma.barberTimeClockAccess.findUnique({ where: { barberId } })
+  const existing = await withTenant(businessId, (tx) => tx.barberTimeClockAccess.findUnique({ where: { barberId } }))
   if (existing) {
     if (existing.businessId === businessId) return existing
     return { ...existing, eligible: false, canViewTeamRecords: false }
@@ -339,7 +344,10 @@ async function withBarberClockLock<T>(
   barberId: string,
   action: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
-  return prisma.$transaction(async (tx) => {
+  // The lock and the work it protects must share one transaction, and that transaction is the
+  // shop's tenant transaction: the lock is taken first so concurrent clock-ins for the same barber
+  // queue rather than both reading "no open shift".
+  return withTenant(businessId, async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId}), hashtext(${barberId}))::text`
     return action(tx)
   })
@@ -362,7 +370,7 @@ export async function clockIn(businessId: string, barberId: string, at: Date) {
   if (!settings.enabled) throw new TimeClockError('TIME_CLOCK_DISABLED', 'Time clock is off.')
   const [access, barber] = await Promise.all([
     getBarberAccess(businessId, barberId),
-    prisma.barber.findFirst({ where: { id: barberId, businessId, isActive: true }, select: { id: true } }),
+    withTenant(businessId, (tx) => tx.barber.findFirst({ where: { id: barberId, businessId, isActive: true }, select: { id: true } })),
   ])
   if (!access.eligible || !barber) throw new TimeClockError('BARBER_NOT_ELIGIBLE', 'Not authorized for the time clock.')
   return withBarberClockLock(businessId, barberId, async (tx) => {
@@ -451,7 +459,7 @@ const EDITABLE_FIELDS = ['clockInAt', 'clockOutAt', 'breakMinutes', 'notes'] as 
 export async function correctTimeEntry(input: CorrectionInput) {
   const reason = input.reason?.trim()
   if (!reason || reason.length > 1000) throw new TimeClockError('INVALID_TIME', 'A correction reason between 1 and 1000 characters is required.')
-  const entry = await prisma.timeClockEntry.findUnique({ where: { id: input.entryId } })
+  const entry = await withTenant(input.businessId, (tx) => tx.timeClockEntry.findUnique({ where: { id: input.entryId } }))
   if (!entry || entry.businessId !== input.businessId) {
     throw new TimeClockError('INVALID_TIME', 'Entry not found.')
   }
@@ -517,7 +525,9 @@ export async function correctTimeEntry(input: CorrectionInput) {
 
   if (!revisions.length) return { entry, revisions: [] as PrismaRevision[] }
 
-  return prisma.$transaction(async (tx) => {
+  // The correction and its revision rows are one change: a corrected shift with no revision trail
+  // would be a silent rewrite, which this module exists to prevent.
+  return withTenant(input.businessId, async (tx) => {
     const updated = await tx.timeClockEntry.update({ where: { id: entry.id }, data: updates })
     const rows = await Promise.all(
       revisions.map((r) =>
@@ -540,7 +550,7 @@ export async function correctTimeEntry(input: CorrectionInput) {
   })
 }
 
-type PrismaRevision = Awaited<ReturnType<typeof prisma.timeClockEntryRevision.create>>
+type PrismaRevision = Awaited<ReturnType<Prisma.TransactionClient['timeClockEntryRevision']['create']>>
 
 // ─── Dashboard board (who is in / on break / out) ───────────────────────────
 
@@ -557,24 +567,28 @@ export interface BarberClockState {
 export async function buildStatusBoard(businessId: string, tz: string, now: Date): Promise<BarberClockState[]> {
   const today = startOfDayUtc(now, tz)
   const tomorrow = addCalendarDays(today, 1, tz)
-  const barbers = await prisma.barber.findMany({
-    where: { businessId, isActive: true },
-    orderBy: { name: 'asc' },
+  const board = await withTenant(businessId, async (tx) => {
+    const barbers = await tx.barber.findMany({
+      where: { businessId, isActive: true },
+      orderBy: { name: 'asc' },
+    })
+    const todayEntries = await tx.timeClockEntry.findMany({
+      where: { businessId, clockInAt: { gte: today, lt: tomorrow } },
+    })
+    return { barbers, todayEntries }
   })
-  const todayEntries = await prisma.timeClockEntry.findMany({
-    where: { businessId, clockInAt: { gte: today, lt: tomorrow } },
-  })
+  const { barbers, todayEntries } = board
   const byBarber = new Map<string, typeof todayEntries>()
   for (const e of todayEntries) {
     const list = byBarber.get(e.barberId) ?? []
     list.push(e)
     byBarber.set(e.barberId, list)
   }
-  const accessRows = await prisma.barberTimeClockAccess.findMany({ where: { businessId } })
+  const accessRows = await withTenant(businessId, (tx) => tx.barberTimeClockAccess.findMany({ where: { businessId } }))
   const accessByBarber = new Map(accessRows.map((a) => [a.barberId, a]))
-  const activeBreaks = await prisma.timeClockBreak.findMany({
+  const activeBreaks = await withTenant(businessId, (tx) => tx.timeClockBreak.findMany({
     where: { businessId, endedAt: null, entry: { clockOutAt: null, businessId } },
-  })
+  }))
   const breakEntries = new Set(activeBreaks.map((b) => b.entryId))
 
   return barbers.map((b: Barber) => {

@@ -40,7 +40,6 @@
     "src/app/(dashboard)/dashboard/organization/regions/page.tsx",
     "src/app/(dashboard)/dashboard/organization/structure/page.tsx",
     "src/app/(dashboard)/dashboard/recurring/page.tsx",
-    "src/app/(dashboard)/dashboard/reliability/page.tsx",
     "src/app/(dashboard)/dashboard/reviews/page.tsx",
     "src/app/(dashboard)/dashboard/schedule/page.tsx",
     "src/app/(dashboard)/dashboard/seo-health/page.tsx",
@@ -61,7 +60,6 @@
     "src/lib/ecommerce.ts",
     "src/lib/generate-page-metadata.ts",
     "src/lib/google-business.ts",
-    "src/lib/inventory.ts",
     "src/lib/marketing.ts",
     "src/lib/memberships.ts",
     "src/lib/multi-location.ts",
@@ -82,7 +80,6 @@
     "src/lib/provision-business.ts",
     "src/lib/recurring.ts",
     "src/lib/review-requests.ts",
-    "src/lib/time-clock.ts",
     "src/lib/website-content.ts"
   ]
 }

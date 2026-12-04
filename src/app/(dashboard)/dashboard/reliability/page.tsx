@@ -14,6 +14,7 @@ import { LiveDependencyUpdates, RuntimeCompatibilitySection, SecurityAdvisorySec
 import { TEMPLATE_VERSION, describeTemplateVersion, nodeIsSufficient } from '@/lib/template-version'
 import { historyAvailability, summariseHistory, describeRecord } from '@/lib/platform-reliability/maintenance-history'
 import type { MaintenanceReviewDetails } from '@/lib/platform-reliability/maintenance-history'
+import { withTenant } from '@/lib/tenant-context'
 import { listMaintenanceHistory } from '@/lib/platform-reliability/maintenance-history-store'
 import { listMaintenanceReportSnapshots } from '@/lib/platform-reliability/report-snapshot-store'
 import { ReportHistory } from './report-history'
@@ -174,12 +175,46 @@ export default async function ReliabilityPage() {
   }).catch(() => null)
   const pendingApprovals = pendingApprovalActions?.length ?? null
 
+  // What happened after approval is read separately, so the page can never show an approval as a
+  // repair. A failed read stays null and is reported as "could not read", not as "nothing ran".
+  const repairExecution = await (async () => {
+    try {
+      const rows = await withTenant(auth.user.businessId, (tx) => tx.maintenanceAction.findMany({
+        where: { businessId: auth.user.businessId, approvalState: 'approved' },
+        orderBy: { approvedAt: 'desc' },
+        take: 50,
+        select: {
+          component: true,
+          executionState: true,
+          rollbackRef: true,
+        },
+      }))
+      const count = (state: string) => rows.filter((row) => row.executionState === state).length
+      return {
+        running: count('running'),
+        prepared: count('succeeded'),
+        failed: count('failed') + count('rolled-back'),
+        unavailable: count('unavailable'),
+        pullRequests: rows
+          .filter((row) => row.executionState === 'succeeded')
+          .slice(0, 10)
+          .map((row) => {
+            const match = (row.rollbackRef ?? '').match(/https:\/\/github\.com\/[^\s]+\/pull\/\d+/)
+            return { component: row.component, url: match ? match[0] : null }
+          }),
+      }
+    } catch {
+      return null
+    }
+  })()
+
   const sections = buildReliabilitySections({
     readiness,
     maintenance,
     backupAgeHours: readiness?.backupAgeHours ?? null,
     securityFindings: null,
     pendingApprovals,
+    repairExecution,
     now: new Date(),
   })
 

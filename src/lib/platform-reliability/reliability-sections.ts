@@ -31,7 +31,30 @@ export interface SectionInput {
   securityFindings: { high: number } | null
   /** Repairs already waiting for a person to say yes, or null when that is not known. */
   pendingApprovals: number | null
+  /**
+   * What happened after approval, counted separately from approval itself. Null means the
+   * execution records could not be read, which is never the same as "nothing is running".
+   */
+  repairExecution?: RepairExecutionSummary | null
   now: Date
+}
+
+/**
+ * Execution is its own fact. An approval says a person agreed; it says nothing about whether a
+ * change was prepared, whether its checks passed, or whether anything shipped. These counts keep
+ * the two apart so the page cannot imply that an approval was a repair.
+ */
+export interface RepairExecutionSummary {
+  /** Attempts currently preparing a change. */
+  running: number
+  /** Changes prepared and waiting for a human to review the pull request. */
+  prepared: number
+  /** Attempts that failed or were rolled back. */
+  failed: number
+  /** Approved repairs that could not start because execution is not configured. */
+  unavailable: number
+  /** Prepared changes that carry a pull request reference the owner can open. */
+  pullRequests: Array<{ component: string; url: string | null }>
 }
 
 const WARN_HOURS = 36
@@ -193,42 +216,68 @@ function backupSection(ageHours: number | null): ReliabilitySection {
   }
 }
 
-function maintenanceSection(pendingApprovals: number | null, maintenance: MaintenanceReport | null): ReliabilitySection {
+/**
+ * One plain sentence about execution, appended to the maintenance section rather than given a
+ * section of its own: it is the same subject (work in progress), and a seventh heading would say
+ * "approval" and "repair" are different topics when they are two stages of one.
+ */
+function executionSentence(execution: RepairExecutionSummary | null | undefined): string | null {
+  if (execution === undefined) return null
+  if (execution === null) return 'We could not read what happened after approval, so this says nothing about whether a repair ran.'
+  const parts: string[] = []
+  if (execution.running > 0) parts.push(`${execution.running} change${execution.running === 1 ? ' is' : 's are'} being prepared now`)
+  if (execution.prepared > 0) parts.push(`${execution.prepared} prepared and waiting for a person to review`)
+  if (execution.failed > 0) parts.push(`${execution.failed} failed or was rolled back`)
+  if (execution.unavailable > 0) parts.push(`${execution.unavailable} approved but could not start because execution is not set up`)
+  if (parts.length === 0) return 'No approved change has been prepared, so nothing is running and nothing is waiting for review.'
+  const sentence = parts.join('; ') + '.'
+  return `${sentence} A prepared change is not a deployment: it is a pull request waiting for a person.`
+}
+
+function maintenanceSection(
+  pendingApprovals: number | null,
+  maintenance: MaintenanceReport | null,
+  execution?: RepairExecutionSummary | null,
+): ReliabilitySection {
+  const executionNote = executionSentence(execution)
+  const withExecution = (section: ReliabilitySection): ReliabilitySection => executionNote
+    ? { ...section, detail: `${section.detail} ${executionNote}` }
+    : section
   if (pendingApprovals === null) {
-    return {
+    return withExecution({
       id: 'maintenance',
       title: 'Work in progress',
       state: 'unable-to-verify',
       headline: 'We could not read the maintenance list.',
       detail: 'This is not a statement that no work is pending.',
-    }
+    })
   }
   if (maintenance && maintenance.overall === 'healthy' && pendingApprovals === 0) {
-    return {
+    return withExecution({
       id: 'maintenance',
       title: 'Work in progress',
       state: 'healthy',
       headline: 'No maintenance is waiting on you.',
       detail: 'Nothing is queued, and nothing has failed.',
-    }
+    })
   }
   if (pendingApprovals > 0) {
-    return {
+    return withExecution({
       id: 'maintenance',
       title: 'Work in progress',
       state: 'needs-attention',
       headline: `${pendingApprovals} repair${pendingApprovals === 1 ? '' : 's'} waiting for a yes.`,
       detail: 'These are changes that need a person to approve them before they happen.',
       action: 'Nothing happens on your website until you or your operator say yes.',
-    }
+    })
   }
-  return {
+  return withExecution({
     id: 'maintenance',
     title: 'Work in progress',
     state: 'unable-to-verify',
     headline: 'We could not read the maintenance list.',
     detail: 'This is not a statement that no work is pending.',
-  }
+  })
 }
 
 function costSection(pendingApprovals: number | null): ReliabilitySection {
@@ -250,7 +299,7 @@ export function buildReliabilitySections(input: SectionInput): ReliabilitySectio
     securitySection(input.securityFindings),
     softwareSection(input.maintenance),
     backupSection(input.backupAgeHours),
-    maintenanceSection(input.pendingApprovals, input.maintenance),
+    maintenanceSection(input.pendingApprovals, input.maintenance, input.repairExecution),
     costSection(input.pendingApprovals),
   ]
 }

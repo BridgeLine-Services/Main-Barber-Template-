@@ -1,7 +1,9 @@
 /**
  * Transaction-local tenant context (RLS layer 2, application side).
  *
- * Ten call sites use this today (see docs/TENANT-INVENTORY.md). RLS itself is still
+ * Sixty-five call sites across thirty-five files use these helpers today, and the number is
+ * produced by `npm run tenant:operations` rather than maintained by hand (see
+ * docs/TENANT-CONTEXT-ADOPTION.md for the current counts). RLS itself is still
  * not enabled in production, and docs/RLS-STAGING-PLAN.md explains why enabling
  * policies before the role split would give a false guarantee, so for now the helper
  * is the only boundary: every protected query runs inside a transaction that has

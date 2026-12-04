@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 27 | opens or joins a tenant transaction itself |
+| Calls a context helper | 30 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 84 | filters by tenant, runs on the global client |
+| Filter only | 81 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -38,7 +38,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/ecommerce/page.tsx` | 1 | product |
 | `src/lib/availability.ts` | 46 | appointment, appointmentIntakeResponse, auditLog, availabilityOverride, barber, +10 |
 | `src/lib/organization/location-service.ts` | 27 | appointment, barber, business, commissionEntry, customer, +7 |
-| `src/lib/time-clock.ts` | 24 | barber, barberTimeClockAccess, timeClockBreak, timeClockEntry, timeClockEntryRevision, +1 |
 | `src/lib/organization/employee-groups.ts` | 20 | organizationConfigAudit, organizationEmployeeGroup, organizationEmployeeGroupMember, organizationLocation, organizationMember, +2 |
 | `src/lib/review-requests.ts` | 19 | appointment, business, reviewRequest, reviewRequestSettings |
 | `src/lib/organization/invitations.ts` | 17 | auditLog, notificationLog, organizationInvitation, organizationMember, user |
@@ -58,7 +57,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/lib/cancellation-fill.ts` | 7 | appointment, business, waitlistEntry |
 | `src/lib/daily-operations.ts` | 7 | appointment, availabilityOverride, barber, barberService, blockedTime, +2 |
 | `src/app/(dashboard)/dashboard/seo-health/page.tsx` | 6 | barber, business, businessSEO, mediaAsset, service, +1 |
-| `src/lib/inventory.ts` | 6 | inventoryItem |
 | `src/lib/onboarding.ts` | 6 | barber, business, service, user |
 | `src/lib/organization/brand-settings-service.ts` | 6 | organizationBrandSettings, organizationConfigAudit, organizationLocation |
 | `scripts/qa-featured-work.mjs` | 5 | business, websiteContent |
@@ -80,7 +78,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/marketing/page.tsx` | 3 | barber, marketingCampaign, service |
 | `src/app/(dashboard)/dashboard/no-shows/page.tsx` | 3 | appointment, noShowPolicy |
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | barber, service, user |
-| `src/app/(dashboard)/dashboard/reliability/page.tsx` | 3 | backupRun, maintenanceAction, restoreDrill |
 | `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | barber, blockedTime, schedule |
 | `src/lib/google-business.ts` | 3 | business, review |
 | `src/app/(customer)/barbers/page.tsx` | 2 | barber, websiteContent |
@@ -118,6 +115,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/app/(dashboard)/dashboard/appointments/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/organization/franchise-agreements/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/page.tsx` (helper)
+- `src/app/(dashboard)/dashboard/reliability/page.tsx` (helper)
 - `src/lib/advanced-schedule.ts` (helper)
 - `src/lib/analytics.ts` (helper)
 - `src/lib/business.ts` (helper)
@@ -129,6 +127,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/growth/referral-booking.ts` (helper)
 - `src/lib/growth/referral-ledger.ts` (helper)
 - `src/lib/growth/stage-store.ts` (helper)
+- `src/lib/inventory.ts` (helper)
 - `src/lib/loyalty.ts` (helper)
 - `src/lib/organization/resolve.ts` (helper)
 - `src/lib/organization/service-template-service.ts` (helper)
@@ -142,4 +141,5 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/shop-reset.ts` (helper)
 - `src/lib/tenant-context.ts` (helper)
 - `src/lib/tenant.ts` (helper)
+- `src/lib/time-clock.ts` (helper)
 - `src/lib/notifications.ts` (threaded)

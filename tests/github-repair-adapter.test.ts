@@ -10,6 +10,7 @@
 import {
   createGitHubRepairAdapter,
   isAllowedRepairPath,
+  isDependencyBump,
   parseProposedChange,
   readGitHubRepairConfig,
   type RepairExecutionStore,
@@ -183,6 +184,45 @@ async function main() {
   )
   ok(specialist.state === 'refused', 'a tenant-isolation incident is refused')
   ok(!specialistFake.calls.some((c) => c.method === 'PUT' || c.url.endsWith('/pulls')), 'a specialist incident creates no branch and no pull request')
+
+  // ─── Dependency bumps go through the isolated runner ─────────────────────
+  const bumpChange = JSON.stringify({
+    files: [{ path: 'package.json', content: '' }, { path: 'package-lock.json', content: '' }],
+    packageName: 'prisma',
+    fromVersion: '6.19.3',
+    toVersion: '6.19.4',
+  })
+  const bumpFake = fakeGitHub()
+  const bump = await executePolicyBoundRepair(
+    { intent: DEPENDENCY_INTENT, requestedBy: 'owner-1', approvedBy: 'owner-2', proposedChange: bumpChange, requiredTests: ['npm run test:ci'] },
+    adapterWith(bumpFake),
+  )
+  ok(bump.state === 'succeeded', `an approved dependency bump succeeds on the isolated runner (got ${bump.state}: ${bump.message})`)
+  const dispatch = bumpFake.calls.find((c) => c.url.includes('/actions/workflows/repair-dependency-bump.yml/dispatches'))
+  ok(Boolean(dispatch), 'the isolated workflow is dispatched')
+  const dispatchBody = dispatch?.body as { inputs?: { package?: string; version?: string; branch?: string } } | undefined
+  ok(dispatchBody?.inputs?.package === 'prisma', 'the approved package is passed through')
+  ok(dispatchBody?.inputs?.version === '6.19.4', 'the approved version is passed through')
+  ok(Boolean(dispatchBody?.inputs?.branch?.startsWith('repair/')), 'the run targets the repair branch, not main')
+  const wroteManifest = bumpFake.calls.some((c) => c.method === 'PUT' && c.url.includes('/contents/package.json'))
+  ok(!wroteManifest, 'the web process never writes a lockfile it cannot resolve')
+
+  const bumpFailedFake = fakeGitHub({ runConclusion: 'failure' })
+  const bumpFailed = await executePolicyBoundRepair(
+    { intent: DEPENDENCY_INTENT, requestedBy: 'owner-1', approvedBy: 'owner-2', proposedChange: bumpChange, requiredTests: ['npm run test:ci'] },
+    adapterWith(bumpFailedFake),
+  )
+  ok(bumpFailed.state === 'failed', `a failing isolated run is recorded as failed (got ${bumpFailed.state})`)
+  ok(!bumpFailedFake.calls.some((c) => c.url.endsWith('/pulls')), 'no pull request is opened for a failed run')
+  ok(
+    bumpFailedFake.calls.some((c) => c.method === 'DELETE' && c.url.includes('/git/refs/heads/repair/')),
+    'a failed isolated run deletes its branch rather than leaving it behind',
+  )
+
+  ok(isDependencyBump({ files: [], packageName: 'prisma', toVersion: '6.19.4' }), 'a dependency bump is recognised')
+  ok(!isDependencyBump({ files: [], packageName: 'prisma; whoami', toVersion: '6.19.4' }), 'a package name that is not a name is refused')
+  ok(!isDependencyBump({ files: [], packageName: 'prisma', toVersion: 'latest' }), 'a floating version is refused')
+  ok(!isDependencyBump({ files: [{ path: 'src/lib/booking.ts', content: '' }], packageName: 'prisma', toVersion: '6.19.4' }), 'a bump claiming to touch source is refused')
 
   console.log(`\nGitHub repair adapter: ${passed} passed, ${failed} failed`)
   if (failed > 0) process.exit(1)

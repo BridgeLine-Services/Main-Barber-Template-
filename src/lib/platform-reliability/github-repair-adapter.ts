@@ -75,6 +75,28 @@ export function isAllowedRepairPath(path: string): boolean {
   return ALLOWED_PATH_PREFIXES.some((prefix) => normalised.startsWith(prefix))
 }
 
+/**
+ * A dependency bump is not a file edit: the lockfile has to be resolved by npm, which this process
+ * must never run. Such a change is described by package and version, and the isolated workflow
+ * does the install and the testing on the branch.
+ */
+export interface DependencyBumpChange {
+  packageName: string
+  toVersion: string
+  /** Files the bump is expected to touch, recorded for the audit trail. */
+  files: RepairFileChange[]
+}
+
+export function isDependencyBump(change: unknown): change is DependencyBumpChange {
+  const candidate = change as DependencyBumpChange | null
+  return Boolean(candidate)
+    && typeof candidate?.packageName === 'string'
+    && typeof candidate?.toVersion === 'string'
+    && /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i.test(candidate.packageName)
+    && /^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$/.test(candidate.toVersion)
+    && candidate.files.every((file) => isAllowedRepairPath(file.path))
+}
+
 /** Parse the approved change. Anything that is not a clean list of whole files is refused. */
 export function parseProposedChange(proposedChange: string): { files: RepairFileChange[] } | { error: string } {
   let parsed: unknown
@@ -160,6 +182,26 @@ export function createGitHubRepairAdapter(
     return created.ok || created.status === 422
   }
 
+  /**
+   * Wait for the isolated run on a branch to finish. A run that fails, or that never finishes, is a
+   * failure: the repair is not proposed for review on the strength of an unknown result.
+   */
+  async function waitForIsolatedRun(branch: string): Promise<{ ok: boolean; reason?: string }> {
+    for (let attemptNumber = 0; attemptNumber < pollAttempts; attemptNumber++) {
+      const runs = await api(`/actions/runs?branch=${encodeURIComponent(branch)}&per_page=5`)
+      if (runs.ok) {
+        const body = (await runs.json()) as { workflow_runs?: Array<{ status?: string; conclusion?: string }> }
+        const latest = body.workflow_runs?.[0]
+        if (latest?.status === 'completed') {
+          if (latest.conclusion === 'success') return { ok: true }
+          return { ok: false, reason: `The isolated run finished as "${latest.conclusion ?? 'unknown'}", so the change was not proposed.` }
+        }
+      }
+      if (attemptNumber < pollAttempts - 1) await sleep(pollInterval)
+    }
+    return { ok: false, reason: 'The isolated run did not finish in time, so the change was not proposed.' }
+  }
+
   return {
     async recordProposal(request, verdict) {
       requests.set(request.intent.key, request)
@@ -198,7 +240,14 @@ export function createGitHubRepairAdapter(
 
     async applyInIsolation(intent, proposedChange) {
       const attempt = attemptFor(intent)
-      const parsed = parseProposedChange(proposedChange)
+
+      let parsedChange: unknown = null
+      try { parsedChange = JSON.parse(proposedChange) } catch { parsedChange = null }
+      const dependencyBump = isDependencyBump(parsedChange) ? parsedChange : null
+
+      const parsed = dependencyBump
+        ? { files: dependencyBump.files }
+        : parseProposedChange(proposedChange)
       if ('error' in parsed) throw new Error(parsed.error)
 
       // Digits only: a character class holding punctuation here was picked up by the CSS scanner
@@ -210,6 +259,40 @@ export function createGitHubRepairAdapter(
         throw new Error(attempt.failureReason)
       }
       attempt.branch = branch
+
+      // A dependency bump is applied by the isolated workflow, never by this process: it needs npm,
+      // and a lockfile resolved here would be a guess.
+      if (dependencyBump) {
+        attempt.affectedFiles = dependencyBump.files.map((file) => file.path)
+        const dispatched = await api(`/actions/workflows/repair-dependency-bump.yml/dispatches`, {
+          method: 'POST',
+          body: JSON.stringify({
+            ref: branch,
+            inputs: {
+              package: dependencyBump.packageName,
+              version: dependencyBump.toVersion,
+              branch,
+              repairKey: slug(intent.key),
+            },
+          }),
+        })
+        if (!dispatched.ok) {
+          attempt.failureReason = 'The isolated runner could not be started, so the change was not applied.'
+          throw new Error(attempt.failureReason)
+        }
+        const applied = await waitForIsolatedRun(branch)
+        if (!applied.ok) {
+          // The apply step failed, so the executor never reaches its own rollback path. The branch
+          // is removed here rather than left behind: a failed repair must not leave a branch that
+          // someone could later mistake for work in progress.
+          attempt.failureReason = `${applied.reason ?? 'The isolated run did not succeed.'} The branch was deleted.`
+          await api(`/git/refs/heads/${branch}`, { method: 'DELETE' }).catch(() => null)
+          throw new Error(attempt.failureReason)
+        }
+        return {
+          rollbackInstructions: `Delete branch ${branch}. The upgrade was applied and tested only on that branch; ${baseBranch} was never touched.`,
+        }
+      }
 
       for (const file of parsed.files) {
         const existing = await api(`/contents/${file.path}?ref=${branch}`)
