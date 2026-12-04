@@ -133,8 +133,8 @@ export function LocationWizard({ regions, existingNames, defaultTimezone }: Prop
       </ol>
 
       <div className="rounded-xl border border-border bg-[var(--dash-surface)] p-4 sm:p-5">
-        <h2 className="text-base font-semibold text-foreground">{STEPS[step].title}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{STEPS[step].blurb}</p>
+        <h2 className="text-base font-semibold text-foreground">{STEPS[step]?.title ?? ''}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{STEPS[step]?.blurb ?? ''}</p>
 
         {step === 0 && (
           <div className="mt-4 space-y-3">

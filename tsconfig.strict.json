@@ -17,6 +17,10 @@
     "src/lib/marketing/performance.ts",
     "src/lib/organization/**/*.ts",
     "src/lib/payments/**/*.ts",
-    "src/lib/pay/**/*.ts"
+    "src/lib/pay/**/*.ts",
+    "src/lib/platform-reliability/**/*.ts",
+    "src/lib/storage/**/*.ts",
+    "src/app/api/cron/**/*.ts",
+    "src/components/organization/**/*.tsx"
   ]
 }

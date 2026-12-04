@@ -69,8 +69,10 @@ export function isNewerVersion(installed: string, latest: string): boolean | nul
   const to = parsedVersion(latest)
   if (!from || !to) return null
   for (let index = 0; index < from.length; index++) {
-    if (to[index] > from[index]) return true
-    if (to[index] < from[index]) return false
+    const next = to[index] ?? 0
+    const current = from[index] ?? 0
+    if (next > current) return true
+    if (next < current) return false
   }
   return false
 }

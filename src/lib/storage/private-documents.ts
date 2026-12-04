@@ -189,7 +189,7 @@ function encodeRfc3986(value: string): string {
 function canonicalQuery(params: Record<string, string>): string {
   return Object.keys(params)
     .sort()
-    .map((key) => `${encodeRfc3986(key)}=${encodeRfc3986(params[key])}`)
+    .map((key) => `${encodeRfc3986(key)}=${encodeRfc3986(params[key] ?? '')}`)
     .join('&')
 }
 

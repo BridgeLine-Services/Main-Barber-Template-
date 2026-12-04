@@ -127,14 +127,20 @@ async function fetchAdvisories(fetcher: typeof fetch, timeoutMs: number): Promis
       }
       const advisories: SecurityAdvisory[] = []
       body.results.forEach((result, index) => {
+        // A result with no matching request row is skipped rather than reported with a missing
+        // name: an advisory attributed to the wrong package would be worse than none.
+        const requested = packages[index]
+        if (!requested) return
         for (const vuln of result.vulns ?? []) {
           const raw: RawAdvisory = {
-            packageName: packages[index].name,
-            installedVersion: packages[index].version,
+            packageName: requested.name,
+            installedVersion: requested.version,
             severity: severityFor(vuln),
             title: vuln.summary || vuln.id || 'Security advisory',
             url: vuln.references?.find((reference) => reference.url)?.url || `https://osv.dev/vulnerability/${encodeURIComponent(vuln.id || '')}`,
-            vulnerableRange: affectedRange(vuln) ?? (vuln.id ? `${vuln.id}: OSV confirmed the installed version is affected` : null),
+            // The raw shape treats a missing range as absent rather than null; both mean "the range
+            // is not known", and the monitor normalises either to null when it builds the advisory.
+            vulnerableRange: affectedRange(vuln) ?? (vuln.id ? `${vuln.id}: OSV confirmed the installed version is affected` : undefined),
             fixAvailable: fixedVersion(vuln) ? { version: fixedVersion(vuln)! } : false,
           }
           const advisory = buildAdvisory(raw, checkedAt)

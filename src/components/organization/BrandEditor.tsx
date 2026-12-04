@@ -52,10 +52,10 @@ export default function BrandEditor({ initialSettings, locations, canManage }: P
   const [notice, setNotice] = useState<string | null>(null)
 
   const setFields: Array<{ key: string; label: string; value: string }> = [
-    { key: 'logoUrl', label: FIELD_LABELS.logoUrl, value: logoUrl },
-    { key: 'primaryColor', label: FIELD_LABELS.primaryColor, value: primaryColor },
-    { key: 'accentColor', label: FIELD_LABELS.accentColor, value: accentColor },
-    { key: 'brandGuidelinesUrl', label: FIELD_LABELS.brandGuidelinesUrl, value: guidelines },
+    { key: 'logoUrl', label: FIELD_LABELS.logoUrl ?? '', value: logoUrl ?? '' },
+    { key: 'primaryColor', label: FIELD_LABELS.primaryColor ?? '', value: primaryColor ?? '' },
+    { key: 'accentColor', label: FIELD_LABELS.accentColor ?? '', value: accentColor ?? '' },
+    { key: 'brandGuidelinesUrl', label: FIELD_LABELS.brandGuidelinesUrl ?? '', value: guidelines ?? '' },
   ]
 
   function toggleOverride(key: string) {

@@ -20,7 +20,7 @@ document that contradicts the source code is worse than no document.
 | Gate | Result |
 | --- | --- |
 | `npm run typecheck` | PASS |
-| `npm run typecheck:strict` | PASS, over the staged file list in `tsconfig.strict.json` |
+| `npm run typecheck:strict` | PASS, over the staged file list in `tsconfig.strict.json` (now including `src/lib/platform-reliability`, `src/lib/storage`, `src/app/api/cron` and `src/components/organization`) |
 | `npm run lint` | PASS, 0 errors |
 | `npm run build` | PASS locally with `DATABASE_URL` and `NEXTAUTH_SECRET` set |
 | `npm run architecture:check` | PASS, 851 files scanned |
@@ -87,6 +87,18 @@ backlog has fallen from 102 to 84 and the ratchet in `--check` fails if it grows
   transactions.
 - Multi-location operation from a single login remains partial: the organization layer exists, the
   per-location experience is not finished.
+
+## TypeScript strictness
+
+`tsconfig.strict.json` is a staged gate: files are added to it as they become clean under `strict`
+and `noUncheckedIndexedAccess`, and the list only grows. It currently covers the organization,
+payments, pay, marketing, growth referral, platform-reliability and private-storage libraries, the
+cron routes, and the organization components. Making those groups clean required narrowing six
+reliability modules and three UI call sites, all without changing behaviour.
+
+Not yet covered: the dashboard route handlers (`src/app/api/dashboard/**`) and the dashboard pages,
+which still carry about fifty strict errors between them. They are the next group, not an abandoned
+one.
 
 ## Deliberately not done
 

@@ -45,5 +45,5 @@ export function withLiveVersions(
 export function postgresMajor(serverVersion: string | null | undefined): string | null {
   if (!serverVersion) return null
   const match = /^(\d+)/.exec(serverVersion.trim())
-  return match ? match[1] : null
+  return match?.[1] ?? null
 }

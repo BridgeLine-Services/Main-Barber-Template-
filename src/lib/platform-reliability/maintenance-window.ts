@@ -51,6 +51,7 @@ function toMinutes(value: string | undefined): number | null {
 export function isOpenAt(hours: WeeklyHours, localTime: Date): boolean | null {
   if (!hours) return null
   const day = DAY_KEYS[localTime.getDay()]
+  if (!day) return null
   const today = hours[day]
   if (!today) return null
   if (today.isOff) return false

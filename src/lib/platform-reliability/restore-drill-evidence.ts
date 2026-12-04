@@ -123,6 +123,9 @@ export async function recordRestoreDrill(
   let owned = false
   try {
     if (!client) {
+      if (!url) {
+        return { saved: false, recordStatus: null, reason: 'No evidence database is configured, so nothing was written.' }
+      }
       const { PrismaClient } = await import('@prisma/client')
       client = new PrismaClient({ datasources: { db: { url } } }) as unknown as EvidenceWriter
       owned = true

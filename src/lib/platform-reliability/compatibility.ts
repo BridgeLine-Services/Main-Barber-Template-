@@ -159,7 +159,7 @@ export function checkCombinations(versions: Record<string, string | null | undef
     const requiredMajor = majorOf(versions[rule.requires.split(' ').pop() ?? ''])
     // The rule only applies when the "requires" side is actually installed at that line.
     const requiresMajor = rule.requiresMajorAtLeast
-    const requiresName = rule.requires.split(' ')[0].toLowerCase()
+    const requiresName = (rule.requires.split(' ')[0] ?? '').toLowerCase()
     const installedRequires = majorOf(versions[requiresName === 'next.js' ? 'next' : requiresName === 'prisma' ? 'prisma' : requiresName])
     if (installedRequires === null || installedRequires < requiresMajor) continue
     if (requiredMajor !== null && requiredMajor !== installedRequires) continue
