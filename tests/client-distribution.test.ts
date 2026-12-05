@@ -3,6 +3,16 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+function resolveBash(): string | null {
+  if (process.platform !== 'win32') return 'bash'
+  const candidates = [
+    join(process.env.PROGRAMFILES ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe'),
+    join(process.env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Git', 'bin', 'bash.exe'),
+    join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Git', 'bin', 'bash.exe'),
+  ].filter(Boolean)
+  return candidates.find((candidate) => existsSync(candidate)) ?? null
+}
+
 // The client distribution must keep its security and build protection.
 // Regression this pins: --strip-tests used to delete the whole .github directory,
 // taking CI, architecture, backup, media-backup and deployment diagnostics with it.
@@ -73,14 +83,17 @@ try {
   execFileSync('git', ['add', '.'], { cwd: fixtureRoot })
   execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--quiet', '-m', 'fixture'], { cwd: fixtureRoot })
 
-  const dryRun = execFileSync('bash', [join(root, 'scripts/prepare-client-copy.sh'), `--target=${fixtureRoot}`, '--strip-tests'], {
+  const bash = resolveBash()
+  if (!bash) throw new Error('A Bash runtime is required for the client-copy rehearsal; install Git for Windows or WSL.')
+
+  const dryRun = execFileSync(bash, [join(root, 'scripts/prepare-client-copy.sh'), `--target=${fixtureRoot}`, '--strip-tests'], {
     cwd: root,
     encoding: 'utf8',
   })
   ok('dry-run reports no changes', dryRun.includes('Dry-run only'))
   ok('dry-run preserves internal tests and creates no manifest', existsSync(join(fixtureRoot, 'tests/sentinel.test.ts')) && !existsSync(join(fixtureRoot, 'client-copy-removals.txt')))
 
-  execFileSync('bash', [join(root, 'scripts/prepare-client-copy.sh'), `--target=${fixtureRoot}`, '--strip-tests', '--apply'], {
+  execFileSync(bash, [join(root, 'scripts/prepare-client-copy.sh'), `--target=${fixtureRoot}`, '--strip-tests', '--apply'], {
     cwd: root,
     encoding: 'utf8',
   })
