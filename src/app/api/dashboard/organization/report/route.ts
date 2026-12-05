@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
   }
 
   const range = rangeFrom(req.nextUrl.searchParams)
-  const refs = await loadLocationRefs(context.locationBusinessIds)
+  const refs = await loadLocationRefs(context.organizationId, context.locationBusinessIds)
   const rollups = await Promise.all(refs.map((ref) => loadLocationRollup(ref, range)))
 
   const report = buildOrganizationReport(context.organizationId, rollups, {

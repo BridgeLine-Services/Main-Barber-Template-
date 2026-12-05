@@ -80,7 +80,7 @@ export default async function OrganizationOverviewPage({
   const start = new Date(end.getTime() - days * 86_400_000)
   const rangeLabel = `the last ${days} day${days === 1 ? '' : 's'}`
 
-  const refs = await loadLocationRefs(context.locationBusinessIds)
+  const refs = await loadLocationRefs(context.organizationId, context.locationBusinessIds)
 
   let management: { counts: ReturnType<typeof statusCounts>; regions: string[] } | null = null
   try {
