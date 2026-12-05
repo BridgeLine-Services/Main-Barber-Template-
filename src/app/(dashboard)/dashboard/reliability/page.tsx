@@ -184,9 +184,16 @@ export default async function ReliabilityPage() {
         orderBy: { approvedAt: 'desc' },
         take: 50,
         select: {
+          id: true,
+          actionKey: true,
           component: true,
           executionState: true,
+          result: true,
           rollbackRef: true,
+          testsPassed: true,
+          approvedAt: true,
+          startedAt: true,
+          completedAt: true,
         },
       }))
       const count = (state: string) => rows.filter((row) => row.executionState === state).length
@@ -195,13 +202,23 @@ export default async function ReliabilityPage() {
         prepared: count('succeeded'),
         failed: count('failed') + count('rolled-back'),
         unavailable: count('unavailable'),
-        pullRequests: rows
-          .filter((row) => row.executionState === 'succeeded')
-          .slice(0, 10)
-          .map((row) => {
-            const match = (row.rollbackRef ?? '').match(/https:\/\/github\.com\/[^\s]+\/pull\/\d+/)
-            return { component: row.component, url: match ? match[0] : null }
-          }),
+        items: rows.slice(0, 10).map((row) => {
+          const text = `${row.result ?? ''} ${row.rollbackRef ?? ''}`
+          const pullRequestUrl = text.match(/(?:Pull request:\s*)?(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+)/)?.[1] ?? null
+          const result = row.result?.replace(/(?:^|\s)Pull request: https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/, '').trim() || null
+          return {
+            id: row.id,
+            actionKey: row.actionKey,
+            component: row.component,
+            executionState: row.executionState,
+            result,
+            pullRequestUrl,
+            testsPassed: row.testsPassed,
+            approvedAt: row.approvedAt?.toISOString() ?? null,
+            startedAt: row.startedAt?.toISOString() ?? null,
+            completedAt: row.completedAt?.toISOString() ?? null,
+          }
+        }),
       }
     } catch {
       return null
@@ -257,6 +274,8 @@ export default async function ReliabilityPage() {
         reviewDetails: action.reviewDetails as MaintenanceReviewDetails | null,
         createdAt: action.createdAt.toISOString(),
       })) ?? null} />
+
+      <RepairExecutionProgress items={repairExecution?.items ?? null} />
 
       <LiveDependencyUpdates updateCheck={updateCheck} updatePlan={updatePlan} />
 
@@ -426,6 +445,105 @@ const SUPPORT_LABEL: Record<string, string> = {
   supported: 'Still supported',
   unsupported: 'No longer supported',
   unknown: 'Could not check this information.',
+}
+
+function executionStatusLabel(item: {
+  executionState: string
+  testsPassed: boolean | null
+  pullRequestUrl: string | null
+}): string {
+  if (item.executionState === 'running') return 'Repair in progress; checks are not verified yet'
+  if (item.executionState === 'succeeded') {
+    if (item.testsPassed !== true) return 'Prepared; test results could not be verified'
+    return item.pullRequestUrl ? 'Tests passed; review required' : 'Tests passed; review link unavailable'
+  }
+  if (item.executionState === 'rolled-back') return 'Checks failed; the change was rolled back'
+  if (item.executionState === 'failed') return item.testsPassed === false ? 'Checks failed' : 'Repair could not be completed'
+  if (item.executionState === 'unavailable') return 'Repair could not start; setup is unavailable'
+  return 'Approved; repair not started'
+}
+
+function RepairExecutionProgress({
+  items,
+}: {
+  items: Array<{
+    id: string
+    actionKey: string
+    component: string
+    executionState: string
+    result: string | null
+    pullRequestUrl: string | null
+    testsPassed: boolean | null
+    approvedAt: string | null
+    startedAt: string | null
+    completedAt: string | null
+  }> | null
+}) {
+  return (
+    <section aria-labelledby="repair-execution" className="rounded-xl border border-border bg-[var(--dash-surface)] p-5">
+      <h2 id="repair-execution" className="text-lg font-semibold text-foreground">What happened after approval</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Approval and execution are separate. A prepared repair is not merged or deployed automatically.
+      </p>
+      {items === null ? (
+        <p role="status" className="mt-3 text-sm text-muted-foreground">We could not read the repair progress just now.</p>
+      ) : items.length === 0 ? (
+        <p role="status" className="mt-3 text-sm text-muted-foreground">No approved repairs have started.</p>
+      ) : (
+        <ul className="mt-4 flex flex-col gap-3">
+          {items.map((item) => (
+            <li key={item.id} className="rounded-lg border border-border p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-semibold text-foreground">
+                  {item.component}: {item.actionKey.replaceAll('-', ' ')}
+                </h3>
+                <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                  {executionStatusLabel(item)}
+                </span>
+              </div>
+              {item.result && <p className="mt-2 text-sm text-muted-foreground">{item.result}</p>}
+              <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="font-medium text-foreground">Checks</dt>
+                  <dd className="mt-1 text-muted-foreground">
+                    {item.testsPassed === true ? 'Passed' : item.testsPassed === false ? 'Failed' : 'Not verified'}
+                  </dd>
+                </div>
+                {item.approvedAt && (
+                  <div>
+                    <dt className="font-medium text-foreground">Approved</dt>
+                    <dd className="mt-1 text-muted-foreground">{new Date(item.approvedAt).toLocaleString()}</dd>
+                  </div>
+                )}
+                {item.startedAt && (
+                  <div>
+                    <dt className="font-medium text-foreground">Started</dt>
+                    <dd className="mt-1 text-muted-foreground">{new Date(item.startedAt).toLocaleString()}</dd>
+                  </div>
+                )}
+                {item.completedAt && (
+                  <div>
+                    <dt className="font-medium text-foreground">Finished</dt>
+                    <dd className="mt-1 text-muted-foreground">{new Date(item.completedAt).toLocaleString()}</dd>
+                  </div>
+                )}
+              </dl>
+              {item.pullRequestUrl && (
+                <a
+                  href={item.pullRequestUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="mt-3 inline-block min-h-11 rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground underline underline-offset-2"
+                >
+                  Review pull request
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
 }
 
 function reliabilityImpact(section: ReliabilitySection) {

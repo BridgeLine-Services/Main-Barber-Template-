@@ -47,6 +47,7 @@ const goodRestore: RestoreEvidence = {
 }
 
 const page = readFileSync('src/app/(dashboard)/dashboard/reliability/page.tsx', 'utf8')
+const runner = readFileSync('src/lib/platform-reliability/repair-execution-runner.ts', 'utf8')
 
 console.log('--- owner status vocabulary ---')
 ok(toneBadge('fine') === 'HEALTHY', 'a verified check uses the shared healthy status')
@@ -154,6 +155,10 @@ ok(!/this page (applies|executes|runs|performs)\b/i.test(page), 'the page never 
 ok(page.includes('sm:grid-cols-2') && page.includes('sm:grid-cols-3'), 'the layout stacks on a phone and spreads on a tablet')
 ok(!/\bw-\[[4-9]\d\dpx\]/.test(page), 'no fixed pixel width that would overflow a phone')
 ok(page.includes('aria-labelledby'), 'sections are labelled for a screen reader')
+ok(page.includes('What happened after approval'), 'the owner sees execution progress separately from approval')
+ok(page.includes('Review pull request'), 'the owner can open a prepared repair for human review')
+ok(page.includes('item.testsPassed'), 'the owner sees whether required checks passed')
+ok(runner.includes('Pull request: ${safePullRequestUrl}'), 'a valid pull request URL is persisted with the execution result')
 
 console.log('--- destructive actions are not one-click ---')
 const repairPolicy = readFileSync('src/lib/platform-reliability/repair-policy.ts', 'utf8')
