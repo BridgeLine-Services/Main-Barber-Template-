@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Calendar, Clock, Users } from 'lucide-react'
 import { notFound } from 'next/navigation'
-import { prisma } from '@/lib/prisma'
 import { resolveBusiness } from '@/lib/tenant'
+import { withTenant } from '@/lib/tenant-context'
 import { startOfDayUTC } from '@/lib/timezone'
 import {
   computeQueuePositions,
@@ -24,13 +24,15 @@ export default async function QueueStatusPage(props: { params: Promise<{ id: str
   const business = await resolveBusiness().catch(() => null)
   if (!business) notFound()
 
-  const entry = await prisma.waitlistEntry.findFirst({
-    where: { id: params.id, businessId: business.id },
-    include: {
-      service: { select: { name: true, duration: true } },
-      barber: { select: { name: true } },
-    },
-  })
+  const entry = await withTenant(business.id, (tx) =>
+    tx.waitlistEntry.findFirst({
+      where: { id: params.id, businessId: business.id },
+      include: {
+        service: { select: { name: true, duration: true } },
+        barber: { select: { name: true } },
+      },
+    }),
+  )
   // Tenant check + only walk-in entries are addressable through this page
   if (!entry || !isWalkInEntry(entry)) notFound()
 
@@ -56,7 +58,7 @@ export default async function QueueStatusPage(props: { params: Promise<{ id: str
   let position: number | null = null
   let estimatedWaitMinutes: number | null = null
   if (entry.status === 'WAITING' && isToday) {
-    const waitingEntries = await prisma.waitlistEntry.findMany({
+    const waitingEntries = await withTenant(business.id, (tx) => tx.waitlistEntry.findMany({
       where: {
         businessId: business.id,
         status: 'WAITING',
@@ -65,11 +67,11 @@ export default async function QueueStatusPage(props: { params: Promise<{ id: str
       },
       include: { service: { select: { duration: true } } },
       orderBy: { createdAt: 'asc' },
-    })
+    }))
     position = computeQueuePositions(waitingEntries).get(entry.id) ?? null
-    const activeBarbers = await prisma.barber.count({
-      where: { businessId: business.id, isActive: true },
-    })
+    const activeBarbers = await withTenant(business.id, (tx) =>
+      tx.barber.count({ where: { businessId: business.id, isActive: true } }),
+    )
     estimatedWaitMinutes = estimateWaitMinutes(entriesAheadOf(entry, waitingEntries), activeBarbers)
   }
 

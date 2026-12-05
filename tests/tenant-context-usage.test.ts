@@ -92,6 +92,12 @@ ok(
   /if \(!businessId\)/.test(customersRoute) && /status: 401/.test(customersRoute),
 )
 
+// A type annotation (`typeof prisma.review.findMany`) is not a read. Only an awaited
+// call on the global client counts as the thing this test is about.
+function readsOnGlobalClient(source: string, model: string): boolean {
+  return new RegExp(`await prisma\\.${model}\\.`).test(source)
+}
+
 // --- public pages moved onto the tenant transaction (Phase 1 sweep) ---
 // A shop's own website is still a shop's data. Filtering by businessId on the global
 // client reads zero rows the moment policies are enforced, so these pages now open the
@@ -106,7 +112,7 @@ const publicPages: Array<[string, string]> = [
 for (const [file, model] of publicPages) {
   const source = readFileSync(join(root, file), 'utf8')
   ok(`${file} opens a tenant transaction`, source.includes('withTenant(business.id'))
-  ok(`${file} reads ${model} inside it, not on the global client`, !source.includes(`prisma.${model}.`))
+  ok(`${file} reads ${model} inside it, not on the global client`, !readsOnGlobalClient(source, model))
 }
 
 // --- dashboard pages moved onto the tenant transaction (Phase 1, second slice) ---
@@ -120,7 +126,21 @@ const dashboardPages: Array<[string, string]> = [
 for (const [file, model] of dashboardPages) {
   const source = readFileSync(join(root, file), 'utf8')
   ok(`${file} opens a tenant transaction`, source.includes('withTenant('))
-  ok(`${file} reads ${model} inside it, not on the global client`, !source.includes(`prisma.${model}.`))
+  ok(`${file} reads ${model} inside it, not on the global client`, !readsOnGlobalClient(source, model))
+}
+
+// --- public site, third slice: the renderer and the remaining public pages ---
+const publicSiteFiles: Array<[string, string]> = [
+  ['src/components/customer/home/CustomerHomepage.tsx', 'barber'],
+  ['src/app/(customer)/gallery/page.tsx', 'mediaAsset'],
+  ['src/app/(customer)/services/page.tsx', 'service'],
+  ['src/app/(customer)/reviews/page.tsx', 'review'],
+  ['src/app/(customer)/queue/[id]/page.tsx', 'waitlistEntry'],
+]
+for (const [file, model] of publicSiteFiles) {
+  const source = readFileSync(join(root, file), 'utf8')
+  ok(`${file} opens a tenant transaction`, source.includes('withTenant('))
+  ok(`${file} reads ${model} inside it, not on the global client`, !readsOnGlobalClient(source, model))
 }
 
 const organizationResolver = readFileSync(join(root, 'src/lib/organization/resolve.ts'), 'utf8')
