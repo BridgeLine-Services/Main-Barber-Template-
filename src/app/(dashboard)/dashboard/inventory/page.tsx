@@ -1,7 +1,7 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { canManageBusiness } from '@/lib/permissions'
 import { InventoryClient } from './InventoryClient'
 import type { Prisma } from '@prisma/client'
@@ -22,17 +22,21 @@ export default async function InventoryPage() {
   let barbers: Prisma.BarberGetPayload<{ select: { id: true; name: true } }>[] = []
 
   try {
-    items = await prisma.inventoryItem.findMany({
-      where: { businessId: user.businessId },
-      include: { barber: { select: { name: true } } },
-      orderBy: { name: 'asc' },
-    })
+    items = await withTenant(user.businessId, (tx) =>
+      tx.inventoryItem.findMany({
+        where: { businessId: user.businessId },
+        include: { barber: { select: { name: true } } },
+        orderBy: { name: 'asc' },
+      }),
+    )
 
-    barbers = await prisma.barber.findMany({
-      where: { businessId: user.businessId, isActive: true },
-      select: { id: true, name: true },
-      orderBy: { name: 'asc' },
-    })
+    barbers = await withTenant(user.businessId, (tx) =>
+      tx.barber.findMany({
+        where: { businessId: user.businessId, isActive: true },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+    )
   } catch (error) {
     console.error('Failed to load inventory:', error)
   }

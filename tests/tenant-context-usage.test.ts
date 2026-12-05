@@ -143,6 +143,19 @@ for (const [file, model] of publicSiteFiles) {
   ok(`${file} reads ${model} inside it, not on the global client`, !readsOnGlobalClient(source, model))
 }
 
+// --- fourth slice: growth, loyalty, inventory, walk-in queue ---
+const fourthSlice: Array<[string, string]> = [
+  ['src/app/(dashboard)/dashboard/growth/page.tsx', 'referralAttribution'],
+  ['src/app/(dashboard)/dashboard/loyalty/page.tsx', 'businessRewardProgram'],
+  ['src/app/(dashboard)/dashboard/inventory/page.tsx', 'inventoryItem'],
+  ['src/app/(customer)/queue/page.tsx', 'service'],
+]
+for (const [file, model] of fourthSlice) {
+  const source = readFileSync(join(root, file), 'utf8')
+  ok(`${file} opens a tenant transaction`, source.includes('withTenant('))
+  ok(`${file} reads ${model} inside it, not on the global client`, !readsOnGlobalClient(source, model))
+}
+
 const organizationResolver = readFileSync(join(root, 'src/lib/organization/resolve.ts'), 'utf8')
 // The home business is the shop the authenticated account belongs to, read from the user row
 // rather than from the request, and carried into the context the caller receives. The read moved

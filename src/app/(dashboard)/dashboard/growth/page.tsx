@@ -3,7 +3,8 @@ export const dynamic = 'force-dynamic'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { requireOwner } from '@/lib/auth-helpers'
-import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
+import type { Prisma } from '@prisma/client'
 import { DEFAULT_BUSINESS_TIMEZONE } from '@/lib/timezone'
 import { getRebookingTasks } from '@/lib/rebooking-engine'
 import { buildGrowthCards, summariseGrowth } from '@/lib/growth/overview'
@@ -49,24 +50,30 @@ export default async function GrowthPage() {
     }
   }
 
-  const audience = await safe(() =>
-    prisma.customer.count({ where: { businessId, emailOptOut: false } }),
+  // Each read opens its own tenant transaction. They are deliberately not shared: a failed
+  // statement aborts a transaction in Postgres, so one broken source would blank every card
+  // after it instead of just its own.
+  const read = <T,>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | null> =>
+    safe(() => withTenant(businessId, fn))
+
+  const audience = await read((tx) => tx.customer.count({ where: { businessId, emailOptOut: false } }))
+  const campaigns = await read((tx) => tx.marketingCampaign.count({ where: { businessId } }))
+  const lastCampaign = await safe(async () =>
+    read((tx) =>
+      tx.marketingCampaign.findFirst({
+        where: { businessId, sentAt: { not: null } },
+        orderBy: { sentAt: 'desc' },
+        select: { sentAt: true },
+      }),
+    ),
   )
-  const campaigns = await safe(() => prisma.marketingCampaign.count({ where: { businessId } }))
-  const lastCampaign = await safe(() =>
-    prisma.marketingCampaign.findFirst({
-      where: { businessId, sentAt: { not: null } },
-      orderBy: { sentAt: 'desc' },
-      select: { sentAt: true },
-    }),
-  )
-  const invites = await safe(() => prisma.reviewRequest.count({ where: { businessId, status: 'SENT' } }))
+  const invites = await read((tx) => tx.reviewRequest.count({ where: { businessId, status: 'SENT' } }))
   const rebooking = await safe(() => getRebookingTasks(businessId))
 
   // Stage evidence (Part 4.1/4.2). Null counts stay null so the stage is never guessed
   // from a read that failed.
-  const serviceCount = await safe(() => prisma.service.count({ where: { businessId, isActive: true } }))
-  const barberCount = await safe(() => prisma.barber.count({ where: { businessId, isActive: true } }))
+  const serviceCount = await read((tx) => tx.service.count({ where: { businessId, isActive: true } }))
+  const barberCount = await read((tx) => tx.barber.count({ where: { businessId, isActive: true } }))
   const intended = await readIntendedStage(businessId)
   const facts: ShopFacts = { serviceCount, barberCount, locationCount: null }
   const resolution = resolveStage(inferStage(facts), intended)
@@ -77,20 +84,20 @@ export default async function GrowthPage() {
   // Referrals, read the same way the referrals endpoint reads them, so the screen and the
   // API cannot disagree. Every read is wrapped: a failure arrives as null, which the panel
   // reports as "could not verify" rather than as an absence of referrals.
-  const program = await safe(() => prisma.referralProgram.findUnique({ where: { businessId } }))
-  const referralMetrics = await safe(async () => {
-    const attributions = await prisma.referralAttribution.findMany({
+  const program = await read((tx) => tx.referralProgram.findUnique({ where: { businessId } }))
+  const referralMetrics = await read(async (tx) => {
+    const attributions = await tx.referralAttribution.findMany({
       where: { businessId },
       select: { customerId: true, referrerCustomerId: true, source: true },
     })
     if (attributions.length === 0) return summariseReferrals([], 0)
-    const bookings = await prisma.appointment.groupBy({
+    const bookings = await tx.appointment.groupBy({
       by: ['customerId'],
       where: { businessId, status: 'COMPLETED', customerId: { in: attributions.map((a) => a.customerId) } },
       _count: { _all: true },
     })
     const bookingCounts = new Map(bookings.map((row) => [row.customerId, row._count._all]))
-    const paymentRows = await prisma.payment.findMany({
+    const paymentRows = await tx.payment.findMany({
       where: { businessId, status: { in: ['SUCCEEDED', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
       select: { customerId: true, amount: true, refundedAmount: true },
     })
@@ -115,13 +122,13 @@ export default async function GrowthPage() {
   // than the server's. A failed read arrives as null so the card says it could not check,
   // instead of calling an unread week "even".
   const timezone =
-    (await safe(() =>
-      prisma.business.findUnique({ where: { id: businessId }, select: { timezone: true } }),
+    (await read((tx) =>
+      tx.business.findUnique({ where: { id: businessId }, select: { timezone: true } }),
     ))?.timezone ?? DEFAULT_BUSINESS_TIMEZONE
 
   const quietWindow = recentWindow(SLOW_DAY_WINDOW_WEEKS)
-  const bookedTimes = await safe(() =>
-    prisma.appointment.findMany({
+  const bookedTimes = await read((tx) =>
+    tx.appointment.findMany({
       where: {
         businessId,
         startTime: { gte: quietWindow.since, lt: quietWindow.until },

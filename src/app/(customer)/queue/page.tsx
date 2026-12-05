@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { Clock, Users, Zap } from 'lucide-react'
 import { generatePageMetadata } from '@/lib/generate-page-metadata'
 import { resolveBusiness } from '@/lib/tenant'
-import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import QueueJoinForm from '@/components/customer/QueueJoinForm'
 
 export const dynamic = 'force-dynamic'
@@ -29,18 +29,20 @@ export default async function QueuePage() {
     )
   }
 
-  const [services, barbers] = await Promise.all([
-    prisma.service.findMany({
+  const [services, barbers] = await withTenant(business.id, (tx) =>
+    Promise.all([
+    tx.service.findMany({
       where: { businessId: business.id, isActive: true },
       select: { id: true, name: true, duration: true },
       orderBy: { order: 'asc' },
     }),
-    prisma.barber.findMany({
+    tx.barber.findMany({
       where: { businessId: business.id, isActive: true },
       select: { id: true, name: true },
-      orderBy: { name: 'asc' },
-    }),
-  ])
+        orderBy: { name: 'asc' },
+      }),
+    ]),
+  )
 
   if (services.length === 0) {
     return (

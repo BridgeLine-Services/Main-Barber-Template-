@@ -20,8 +20,8 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | --- | --- |
 | Files performing database operations | 137 |
 | Operations (Prisma calls and raw SQL) | 869 |
-| Scoped: a tenant key appears in a where clause or a write | 31 |
-| Contextual: takes a tenant id or a transaction client from its caller | 81 |
+| Scoped: a tenant key appears in a where clause or a write | 27 |
+| Contextual: takes a tenant id or a transaction client from its caller | 85 |
 | Global by review, with a recorded justification | 25 |
 | Unreviewed | 0 |
 
@@ -55,7 +55,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(customer)/page.tsx` | 2 | 0 | businessSEO, websiteContent | contextual |
 | `src/app/(customer)/portal/page.tsx` | 1 | 0 | business | global (reviewed) |
 | `src/app/(customer)/queue/[id]/page.tsx` | 3 | 0 | barber, waitlistEntry | contextual |
-| `src/app/(customer)/queue/page.tsx` | 2 | 0 | barber, service | scoped |
+| `src/app/(customer)/queue/page.tsx` | 2 | 0 | barber, service | contextual |
 | `src/app/(customer)/reviews/page.tsx` | 3 | 0 | review, websiteContent | contextual |
 | `src/app/(customer)/services/page.tsx` | 4 | 0 | mediaAsset, service, websiteContent | contextual |
 | `src/app/(dashboard)/barber-mode/page.tsx` | 2 | 0 | appointment, business | scoped |
@@ -70,11 +70,11 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(dashboard)/dashboard/factory-launch/page.tsx` | 1 | 0 | user | global (reviewed) |
 | `src/app/(dashboard)/dashboard/factory-status/page.tsx` | 1 | 0 | user | global (reviewed) |
 | `src/app/(dashboard)/dashboard/getting-started/page.tsx` | 5 | 0 | barber, business, service, user, +1 | scoped |
-| `src/app/(dashboard)/dashboard/growth/page.tsx` | 12 | 0 | appointment, barber, business, customer, +6 | scoped |
+| `src/app/(dashboard)/dashboard/growth/page.tsx` | 12 | 0 | appointment, barber, business, customer, +6 | contextual |
 | `src/app/(dashboard)/dashboard/growth/performance/page.tsx` | 8 | 0 | appointment, barber, commissionEntry, commissionSettings, +3 | contextual |
-| `src/app/(dashboard)/dashboard/inventory/page.tsx` | 2 | 0 | barber, inventoryItem | scoped |
+| `src/app/(dashboard)/dashboard/inventory/page.tsx` | 2 | 0 | barber, inventoryItem | contextual |
 | `src/app/(dashboard)/dashboard/layout.tsx` | 2 | 0 | business, user | scoped |
-| `src/app/(dashboard)/dashboard/loyalty/page.tsx` | 2 | 0 | businessRewardProgram | scoped |
+| `src/app/(dashboard)/dashboard/loyalty/page.tsx` | 2 | 0 | businessRewardProgram | contextual |
 | `src/app/(dashboard)/dashboard/marketing/page.tsx` | 3 | 0 | barber, marketingCampaign, service | contextual |
 | `src/app/(dashboard)/dashboard/my-numbers/page.tsx` | 5 | 0 | appointment, barber, service | contextual |
 | `src/app/(dashboard)/dashboard/no-shows/page.tsx` | 3 | 0 | appointment, noShowPolicy | contextual |

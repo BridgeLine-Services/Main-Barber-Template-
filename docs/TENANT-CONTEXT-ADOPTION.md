@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 60 | opens or joins a tenant transaction itself |
+| Calls a context helper | 64 | opens or joins a tenant transaction itself |
 | Threaded | 21 | takes a transaction client from its caller |
-| Filter only | 31 | filters by tenant, runs on the global client |
+| Filter only | 27 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -29,7 +29,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | File | Operations | Models |
 | --- | --- | --- |
 | `scripts/qa-gallery-states.mjs` | 14 | business, mediaAsset, websiteContent |
-| `src/app/(dashboard)/dashboard/growth/page.tsx` | 12 | appointment, barber, business, customer, marketingCampaign, +5 |
 | `scripts/seed-portfolio-qa.ts` | 9 | barber, beforeAfterPair, business, mediaAsset, service |
 | `scripts/qa-featured-work.mjs` | 5 | business, websiteContent |
 | `scripts/qa-screens.mjs` | 5 | business, websiteContent |
@@ -40,12 +39,9 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `scripts/qa-dash.mjs` | 4 | websiteContent |
 | `src/app/(dashboard)/dashboard/before-after/page.tsx` | 4 | barber, beforeAfterPair, mediaAsset, service |
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | barber, service, user |
-| `src/app/(customer)/queue/page.tsx` | 2 | barber, service |
 | `src/app/(dashboard)/barber-mode/page.tsx` | 2 | appointment, business |
 | `src/app/(dashboard)/dashboard/brand-setup/page.tsx` | 2 | user, websiteContent |
-| `src/app/(dashboard)/dashboard/inventory/page.tsx` | 2 | barber, inventoryItem |
 | `src/app/(dashboard)/dashboard/layout.tsx` | 2 | business, user |
-| `src/app/(dashboard)/dashboard/loyalty/page.tsx` | 2 | businessRewardProgram |
 | `src/app/(dashboard)/dashboard/organization/announcements/page.tsx` | 2 | business, organizationLocation |
 | `src/app/(dashboard)/dashboard/organization/assignments/page.tsx` | 2 | organizationMember, user |
 | `src/app/(dashboard)/dashboard/organization/people/page.tsx` | 2 | organizationMember, user |
@@ -69,10 +65,14 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/app/(customer)/layout.tsx` (helper)
 - `src/app/(customer)/page.tsx` (helper)
 - `src/app/(customer)/queue/[id]/page.tsx` (helper)
+- `src/app/(customer)/queue/page.tsx` (helper)
 - `src/app/(customer)/reviews/page.tsx` (helper)
 - `src/app/(customer)/services/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/appointments/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/ecommerce/page.tsx` (helper)
+- `src/app/(dashboard)/dashboard/growth/page.tsx` (helper)
+- `src/app/(dashboard)/dashboard/inventory/page.tsx` (helper)
+- `src/app/(dashboard)/dashboard/loyalty/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/marketing/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/no-shows/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/organization/franchise-agreements/page.tsx` (helper)
