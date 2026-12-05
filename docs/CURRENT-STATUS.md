@@ -1,52 +1,46 @@
 # Current status
 
-Latest verified base: `main` at `5146be6cf490c8fb703db11b25581f36ed0b5686` (PR #134).
-The changes in this phase are validated at source revision
-`62823eb6d72fbc662a18134ea5b0233d86b51fea`; they are not yet production-verified.
+Latest verified base: `main` at `320f49dbe6a9bc897b25d098582792af6c2a313b` (PR #135 merged).
+The tenant-context follow-up in this phase is validated at source revision
+`a81b94d9692f398007b027555a30e2cb87f736ee`; it is not production-verified.
 
 ## Current phase: Parts 9, 15, 5/18, 11, 14 and 16
 
-- **Part 9 — reliability:** the owner dashboard now separates approval from execution and shows
-  repair state, check status, timestamps and a review link. The validated pull-request URL is
-  persisted in the existing result field; no migration was added. Repairs still cannot merge or
-  deploy automatically. The reliability dashboard test passes (71), and the program test passes
-  (104). A live GitHub repair run remains unverified.
-- **Part 15 — security:** the scoped review found a medium-risk trust-boundary issue in the
-  dependency repair workflow. The workflow now requires the repository default branch, verifies
-  the isolated branch is exactly the executor-created base commit before repository commands run,
-  and checks package scripts and file scope before tests. Adapter coverage passes (44) and the
-  security sweep passes (76). This was not an application-wide security review; authentication,
-  tenant boundaries, uploads, payments/webhooks and secrets still need a separate review.
-- **Parts 5/18 — tenant isolation:** organization reporting reads now use transaction-local shop
-  and organization context; scheduled report work is organization-scoped after global due-item
-  discovery. The generated adoption inventory falls from 71 to 69 filter-only files. The
-  tenant-operation ratchet and context tests pass. Production RLS remains disabled by design;
-  broader adoption, staging evidence and documented prerequisites are still outstanding.
+- **Part 9 — reliability:** PR #135 added owner-visible repair execution, check state, timestamps
+  and a validated review link. It uses the existing result field, adds no migration, and cannot
+  merge or deploy. The reliability dashboard test passes (71) and the program test passes (104).
+  A live GitHub repair run remains unverified.
+- **Part 15 — security:** PR #135 fixed the medium-risk dependency-workflow trust-boundary finding
+  by requiring the default branch and verifying the exact executor-created base commit before
+  repository commands run. The follow-up source review found no additional vulnerabilities in the
+  reviewed areas. Deployed RLS, secret scopes, private-storage permissions, and live webhook/action
+  configuration could not be verified.
+- **Parts 5/18 — tenant isolation:** PR #135 scoped organization reporting and scheduled work.
+  This phase adds transaction-local tenant context to owner utilization, ecommerce catalog, and
+  marketing dashboard reads. The generated adoption inventory is down from 71 to 66 filter-only
+  files; tenant-context and inventory checks pass. Production RLS remains disabled by design;
+  broader adoption and its staging, pooling, role-split and approval prerequisites remain.
 - **Part 11 — cron:** the Hobby-compatible schedule test passes (41). A live Vercel deployment
   and execution history were not inspected.
 - **Part 14 — accessibility:** the static accessibility guard passes (44). Playwright/keyboard/
-  screen-reader verification remains incomplete because a production build cannot finish without
-  `DATABASE_URL`; the build compiles and typechecks before failing during page-data collection.
+  screen-reader verification remains incomplete because the production build cannot collect page
+  data without `DATABASE_URL`.
 - **Part 16 — client independence:** `npm run client:independence` passes. PR #134's GitHub CI
   matrix passed solo, multi-barber and multi-location configurations, plus the client-copy build.
-  The full set of branding, pricing, hours, policy and content variations is not proven here; the
-  local configuration test needs `CLIENT_CONFIGURATION` and a disposable `DATABASE_URL`.
+  Full branding, pricing, hours, policy and content variation is not proven here; local matrix
+  tests require `CLIENT_CONFIGURATION` and a disposable `DATABASE_URL`.
 
 ## Verification and remaining gates
 
-- Passed on this phase: `npm run typecheck`, `npm run lint`, `npm run architecture:check`
-  (852 source files), `npm run tenant:operations:check` (137 files, 869 operations, 69
-  filter-only files), cron plan (41), accessibility guard (44), tenant context (30), security
-  sweep (76), GitHub repair adapter (44), reliability dashboard (71), reliability program (104),
-  and client independence.
-- `npm run test:ci` and the organization dashboard data test stop when Prisma reports that
-  `DATABASE_URL` is missing. The production build compiles and typechecks, then cannot collect
-  page data for the same missing configuration. Do not treat these as passing database or build
-  checks.
+- Passed on the current source: `npm run typecheck`, `npm run lint`, `npm run architecture:check`
+  (852 source files), `npm run tenant:operations:check` (137 files, 869 operations, 66 filter-only
+  files), tenant context (33), cron plan (41), accessibility guard (44), security sweep (76),
+  repair adapter (44), reliability dashboard (71), client independence, and targeted ESLint.
+- `npm run test:ci` and the organization dashboard data test stop because `DATABASE_URL` is
+  missing. The production build compiles and typechecks, then cannot collect page data for the
+  same missing configuration. These are not passing database or complete-build checks.
 - No live GitHub Actions repair run, Vercel cron execution, production deployment, disposable
-  database run, or production RLS activation was performed. The RLS role split, staging, pooling,
-  restore and approval prerequisites remain unsatisfied.
-- PRs #132, #133 and #134 are merged.
+  database run, or production RLS activation was performed. PRs #132–#135 are merged.
 
 The remaining sections preserve an older `e610dc5` snapshot and are historical context, not
 current acceptance evidence.

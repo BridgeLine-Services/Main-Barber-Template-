@@ -129,6 +129,26 @@ ok(
     && scheduledOrganizationReport.includes('withOrganization(config.organizationId')
     && scheduledOrganizationReport.includes('loadLocationRefs(config.organizationId'),
 )
+const utilisationSummary = readFileSync(join(root, 'src/components/analytics/UtilisationSummary.tsx'), 'utf8')
+ok(
+  'owner utilization reads use the validated shop transaction context',
+  utilisationSummary.includes('assertTenantId(businessId)')
+    && (utilisationSummary.match(/withTenant\(businessScope/g) ?? []).length === 3
+    && !/prisma\.[A-Za-z]+\./.test(utilisationSummary),
+)
+const ecommercePage = readFileSync(join(root, 'src/app/(dashboard)/dashboard/ecommerce/page.tsx'), 'utf8')
+ok(
+  'the ecommerce product catalog read uses the authenticated shop context',
+  ecommercePage.includes('withTenant(user.businessId')
+    && !/prisma\.product\./.test(ecommercePage),
+)
+const marketingPage = readFileSync(join(root, 'src/app/(dashboard)/dashboard/marketing/page.tsx'), 'utf8')
+ok(
+  'marketing campaign, barber and service reads use the validated shop context',
+  marketingPage.includes('assertTenantId(user.businessId)')
+    && (marketingPage.match(/withTenant\(businessId/g) ?? []).length === 3
+    && !/prisma\.[A-Za-z]+\./.test(marketingPage),
+)
 
 // --- the two boundaries, and what each one refuses ------------------------
 // These run before any query, so they need no database: the point is that an
