@@ -175,16 +175,16 @@ export function createGitHubRepairAdapter(
     })
   }
 
-  async function createBranch(branch: string): Promise<boolean> {
+  async function createBranch(branch: string): Promise<string | null> {
     const base = await api(`/git/ref/heads/${baseBranch}`)
-    if (!base.ok) return false
+    if (!base.ok) return null
     const sha = ((await base.json()) as { object?: { sha?: string } }).object?.sha
-    if (!sha) return false
+    if (!sha) return null
     const created = await api('/git/refs', {
       method: 'POST',
       body: JSON.stringify({ ref: `refs/heads/${branch}`, sha }),
     })
-    return created.ok || created.status === 422
+    return created.ok ? sha : null
   }
 
   /**
@@ -259,7 +259,8 @@ export function createGitHubRepairAdapter(
       // as a class name and broke the production build, so this stays deliberately boring.
       const stamp = now().toISOString().replace(/\D/g, '').slice(0, 14)
       const branch = `repair/${slug(intent.key)}-${stamp}`
-      if (!(await createBranch(branch))) {
+      const baseSha = await createBranch(branch)
+      if (!baseSha) {
         attempt.failureReason = 'An isolated branch could not be created, so no change was written.'
         throw new Error(attempt.failureReason)
       }
@@ -272,11 +273,13 @@ export function createGitHubRepairAdapter(
         const dispatched = await api(`/actions/workflows/repair-dependency-bump.yml/dispatches`, {
           method: 'POST',
           body: JSON.stringify({
-            ref: branch,
+            ref: baseBranch,
             inputs: {
               package: dependencyBump.packageName,
               version: dependencyBump.toVersion,
               branch,
+              baseBranch,
+              baseSha,
               repairKey: slug(intent.key),
             },
           }),
