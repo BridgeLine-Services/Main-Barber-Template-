@@ -77,25 +77,28 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Confirm the package is already declared
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs')
+          const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+          const sections = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+          const declared = sections.some((section) =>
+            Object.prototype.hasOwnProperty.call(packageJson[section] ?? {}, process.env.PACKAGE)
+          )
+          if (!declared) {
+            console.error('::error::Only dependencies already declared in package.json may be upgraded.')
+            process.exit(1)
+          }
+          NODE
+
       - name: Install the approved version
         env:
           PACKAGE: ${{ inputs.package }}
           VERSION: ${{ inputs.version }}
         run: npm install --save-exact "${PACKAGE}@${VERSION}"
-
-      - name: Confirm only the manifests changed
-        run: |
-          set -euo pipefail
-          # A dependency upgrade touches the manifest and the lockfile. Anything else is not this
-          # repair, and is stopped before it can be proposed for review.
-          changed="$(git diff --name-only | sort | tr '\n' ' ')"
-          echo "Changed: $changed"
-          for file in $changed; do
-            case "$file" in
-              package.json|package-lock.json) ;;
-              *) echo "::error::Unexpected file changed: $file"; exit 1 ;;
-            esac
-          done
 
       - name: Typecheck
         run: npm run typecheck
@@ -113,6 +116,24 @@ jobs:
           fi
           npm run test:ci
 
+      - name: Confirm only the manifests changed
+        run: |
+          set -euo pipefail
+          # Install scripts and tests must not alter or add files outside the approved manifests.
+          untracked="$(git ls-files --others --exclude-standard)"
+          if [ -n "$untracked" ]; then
+            echo "::error::Unexpected untracked files were created: $untracked"
+            exit 1
+          fi
+          changed="$( { git diff --name-only; git diff --cached --name-only; } | sort -u | tr '\n' ' ')"
+          echo "Changed: $changed"
+          for file in $changed; do
+            case "$file" in
+              package.json|package-lock.json) ;;
+              *) echo "::error::Unexpected file changed: $file"; exit 1 ;;
+            esac
+          done
+
       - name: Commit the tested change to the isolated branch
         env:
           REPAIR_KEY: ${{ inputs.repairKey }}
@@ -121,7 +142,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if git diff --quiet; then
+          if git diff --quiet && git diff --cached --quiet; then
             echo "::error::The install produced no change, so there is nothing to propose."
             exit 1
           fi

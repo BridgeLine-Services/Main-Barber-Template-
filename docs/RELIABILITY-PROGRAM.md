@@ -59,6 +59,16 @@ production configuration.
 restore, a credential compromise, unexplained cross-tenant access, a failed
 security-critical database operation.
 
+### Dependency repairs
+
+An approved dependency repair runs on its isolated branch. The workflow accepts only a package
+already declared in `package.json`, installs the exact approved version, runs typecheck, lint, and
+`test:ci` with the separately configured disposable `REPAIR_TEST_DATABASE_URL`, then rejects
+unexpected or untracked file changes before committing. If those checks pass, the application
+adapter opens a pull request and records its URL and test evidence. The PR still requires human
+review; the workflow cannot merge or deploy. A live workflow run has not been verified from this
+environment.
+
 The program never deletes customer records, changes ownership, disables
 authentication, alters permissions, bypasses tenant isolation, changes payment
 behaviour, or touches a production schema on its own.

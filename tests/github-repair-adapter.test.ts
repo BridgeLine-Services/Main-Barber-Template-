@@ -204,6 +204,14 @@ async function main() {
   ok(dispatchBody?.inputs?.package === 'prisma', 'the approved package is passed through')
   ok(dispatchBody?.inputs?.version === '6.19.4', 'the approved version is passed through')
   ok(Boolean(dispatchBody?.inputs?.branch?.startsWith('repair/')), 'the run targets the repair branch, not main')
+  const bumpPull = bumpFake.calls.find((c) => c.url.endsWith('/pulls') && c.method === 'POST')
+  const bumpPullBody = bumpPull?.body as { head?: string; base?: string; body?: string } | undefined
+  const firstBumpRunCheck = bumpFake.calls.findIndex((c) => c.url.includes('/actions/runs'))
+  const bumpPullIndex = bumpFake.calls.findIndex((c) => c.url.endsWith('/pulls') && c.method === 'POST')
+  ok(Boolean(bumpPull), 'a passing dependency workflow opens a pull request')
+  ok(firstBumpRunCheck >= 0 && firstBumpRunCheck < bumpPullIndex, 'the pull request is opened only after the isolated workflow succeeds')
+  ok(bumpPullBody?.head === dispatchBody?.inputs?.branch && bumpPullBody?.base === 'main', 'the dependency pull request targets main from its isolated branch')
+  ok(bumpPullBody?.body?.includes('test:ci checks before this pull request was opened'), 'the pull request records the completed dependency test evidence')
   const wroteManifest = bumpFake.calls.some((c) => c.method === 'PUT' && c.url.includes('/contents/package.json'))
   ok(!wroteManifest, 'the web process never writes a lockfile it cannot resolve')
 
@@ -220,6 +228,8 @@ async function main() {
   )
 
   ok(isDependencyBump({ files: [], packageName: 'prisma', toVersion: '6.19.4' }), 'a dependency bump is recognised')
+  ok(!isDependencyBump({ packageName: 'prisma', toVersion: '6.19.4' }), 'a dependency proposal without a files array is safely refused')
+  ok(!isDependencyBump({ files: [null], packageName: 'prisma', toVersion: '6.19.4' }), 'a dependency proposal with a malformed file entry is refused')
   ok(!isDependencyBump({ files: [], packageName: 'prisma; whoami', toVersion: '6.19.4' }), 'a package name that is not a name is refused')
   ok(!isDependencyBump({ files: [], packageName: 'prisma', toVersion: 'latest' }), 'a floating version is refused')
   ok(!isDependencyBump({ files: [{ path: 'src/lib/booking.ts', content: '' }], packageName: 'prisma', toVersion: '6.19.4' }), 'a bump claiming to touch source is refused')
