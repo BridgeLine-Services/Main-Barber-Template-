@@ -2,6 +2,7 @@ import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { RecurringPageClient } from './RecurringPageClient'
 
 export const dynamic = 'force-dynamic'
@@ -18,10 +19,12 @@ export default async function RecurringPage() {
   const businessId = dbUser?.businessId || user.businessId
   if (!businessId) redirect('/dashboard/onboarding')
 
-  const [barbers, services] = await Promise.all([
-    prisma.barber.findMany({ where: { businessId, isActive: true }, select: { id: true, name: true }, orderBy: { order: 'asc' } }),
-    prisma.service.findMany({ where: { businessId, isActive: true }, select: { id: true, name: true, duration: true, price: true }, orderBy: { order: 'asc' } }),
-  ])
+  const [barbers, services] = await withTenant(businessId, (tx) =>
+    Promise.all([
+      tx.barber.findMany({ where: { businessId, isActive: true }, select: { id: true, name: true }, orderBy: { order: 'asc' } }),
+      tx.service.findMany({ where: { businessId, isActive: true }, select: { id: true, name: true, duration: true, price: true }, orderBy: { order: 'asc' } }),
+    ]),
+  )
 
   return <RecurringPageClient barbers={barbers} services={services} />
 }
