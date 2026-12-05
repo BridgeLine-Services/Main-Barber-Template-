@@ -1,5 +1,11 @@
 # Feature matrix
 
+> **Status snapshot, not current acceptance evidence.** These classifications
+> have not been reconciled against the verified `main` baseline. See
+> [`CURRENT-STATUS.md`](CURRENT-STATUS.md) and
+> [`BASELINE-2026-12-04.md`](BASELINE-2026-12-04.md) before relying on a feature
+> status.
+
 What each group of people can do, and how far it is actually done. Five states,
 used strictly:
 

@@ -1,5 +1,9 @@
 # Dashboard usability pass: baseline and first slice
 
+> **Historical snapshot.** This report describes an earlier branch and base
+> commit, not the current dashboard. See
+> [`CURRENT-STATUS.md`](CURRENT-STATUS.md) for the current verified baseline.
+
 Branch `feat/non-technical-business-dashboard`, based on `origin/main` at `cb2848f`
 (merge of PR #80). Previous work from earlier rounds is already on `main` through
 PRs #76 and #80, so this branch starts from the merged baseline rather than a side

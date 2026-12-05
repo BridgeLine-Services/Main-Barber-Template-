@@ -1,5 +1,12 @@
 # Acceptance status
 
+> **Historical snapshot, last updated 2026-11-25.** This report has not been
+> reconciled against the current `main` revision. See
+> [`CURRENT-STATUS.md`](CURRENT-STATUS.md) and
+> [`BASELINE-2026-12-04.md`](BASELINE-2026-12-04.md) for the current verified
+> baseline; preserve this file as historical evidence rather than treating its
+> feature classifications as current.
+
 Where the platform brief's acceptance criteria (Section 23) actually stand. Every line is
 either backed by a test that runs, or says plainly that it is not done. Last updated
 2026-11-25 (later commit) against `main`.
