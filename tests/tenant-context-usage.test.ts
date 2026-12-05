@@ -109,6 +109,20 @@ for (const [file, model] of publicPages) {
   ok(`${file} reads ${model} inside it, not on the global client`, !source.includes(`prisma.${model}.`))
 }
 
+// --- dashboard pages moved onto the tenant transaction (Phase 1, second slice) ---
+const dashboardPages: Array<[string, string]> = [
+  ['src/app/(dashboard)/dashboard/seo-health/page.tsx', 'businessSEO'],
+  ['src/app/(dashboard)/dashboard/no-shows/page.tsx', 'noShowPolicy'],
+  ['src/app/(dashboard)/dashboard/schedule/page.tsx', 'schedule'],
+  ['src/app/(dashboard)/dashboard/reviews/page.tsx', 'review'],
+  ['src/app/(dashboard)/dashboard/services/page.tsx', 'service'],
+]
+for (const [file, model] of dashboardPages) {
+  const source = readFileSync(join(root, file), 'utf8')
+  ok(`${file} opens a tenant transaction`, source.includes('withTenant('))
+  ok(`${file} reads ${model} inside it, not on the global client`, !source.includes(`prisma.${model}.`))
+}
+
 const organizationResolver = readFileSync(join(root, 'src/lib/organization/resolve.ts'), 'utf8')
 // The home business is the shop the authenticated account belongs to, read from the user row
 // rather than from the request, and carried into the context the caller receives. The read moved

@@ -1,7 +1,6 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/prisma'
 import { canManageBusiness } from '@/lib/permissions'
 import { ReviewsClient, type Barber, type Review } from './ReviewsClient'
 import { ReviewInvites } from './ReviewInvites'
@@ -11,6 +10,7 @@ import {
   type ReviewRequestListRow,
   type ReviewRequestSummary,
 } from '@/lib/review-requests'
+import { withTenant } from '@/lib/tenant-context'
 
 export default async function ReviewsPage() {
   const session = await getServerSession(authOptions)
@@ -34,18 +34,20 @@ export default async function ReviewsPage() {
   let inviteLoadFailed = false
 
   try {
-    const [rawReviews, rawBarbers] = await Promise.all([
-      prisma.review.findMany({
+    const [rawReviews, rawBarbers] = await withTenant(user.businessId, (tx) =>
+      Promise.all([
+        tx.review.findMany({
         where: { businessId: user.businessId },
         orderBy: { createdAt: 'desc' },
         include: { barber: { select: { name: true, slug: true } } },
       }),
-      prisma.barber.findMany({
-        where: { businessId: user.businessId, isActive: true },
-        select: { id: true, name: true, slug: true },
-        orderBy: { name: 'asc' },
-      }),
-    ])
+        tx.barber.findMany({
+          where: { businessId: user.businessId, isActive: true },
+          select: { id: true, name: true, slug: true },
+          orderBy: { name: 'asc' },
+        }),
+      ]),
+    )
 
     reviews = rawReviews.map(r => ({
       id: r.id,

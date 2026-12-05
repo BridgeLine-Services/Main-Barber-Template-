@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { requireOwner } from '@/lib/auth-helpers'
 import { buildSeoHealthReport, groupSeoIssues } from '@/lib/seo-health'
+import { withTenant } from '@/lib/tenant-context'
 
 /**
  * Search readiness for this shop.
@@ -28,25 +29,27 @@ export default async function SeoHealthPage() {
   const businessId = user.businessId
 
   // One pass of reads, all scoped to this tenant.
-  const [business, seo, services, barbers, galleryCount] = await Promise.all([
-    prisma.business.findUnique({
+  const [business, seo, services, barbers, galleryCount] = await withTenant(businessId, (tx) =>
+    Promise.all([
+    tx.business.findUnique({
       where: { id: businessId },
       select: { name: true, phone: true, address: true, city: true, hours: true },
     }),
-    prisma.businessSEO.findUnique({ where: { businessId } }),
-    prisma.service.findMany({
+    tx.businessSEO.findUnique({ where: { businessId } }),
+    tx.service.findMany({
       where: { businessId },
       select: { name: true, description: true },
       take: 50,
     }),
-    prisma.barber.findMany({
+    tx.barber.findMany({
       where: { businessId },
       select: { name: true, bio: true },
       take: 50,
     }),
     // Any published photo counts: gallery, portfolio and before/after all feed the site.
-    prisma.mediaAsset.count({ where: { businessId, isPublished: true } }).catch(() => 0),
-  ])
+      tx.mediaAsset.count({ where: { businessId, isPublished: true } }).catch(() => 0),
+    ]),
+  )
 
   const hours = business?.hours && typeof business.hours === 'object'
     ? (business.hours as Record<string, { open?: string; close?: string; isOff?: boolean }>)
