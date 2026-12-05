@@ -14,6 +14,7 @@ import { prisma } from '@/lib/prisma'
 import { isFeatureEnabledForBusiness } from '@/lib/features'
 import { StorefrontError, createOrder } from '@/lib/ecommerce'
 import { z } from 'zod'
+import { withTenant } from '@/lib/tenant-context'
 
 const addressSchema = z.object({
   line1: z.string().trim().min(1).max(200),
@@ -76,15 +77,15 @@ export async function POST(request: Request) {
       provider = undefined
     }
     if (provider) {
-      const charge = await provider.createCharge(
-        { businessId: business.id, tx: prisma },
+      const charge = await withTenant(business.id, (tx) => provider!.createCharge(
+        { businessId: business.id, tx },
         {
           amount: order.total,
           kind: 'CHARGE',
           idempotencyKey: `order:${order.id}`,
           metadata: { orderId: order.id, shopOrder: true },
         },
-      )
+      ))
       if (charge.ok) {
         clientSecret = (charge.payment.metadata as Record<string, unknown> | null)?.clientSecret as string | undefined ?? null
         onlinePaymentEnabled = true

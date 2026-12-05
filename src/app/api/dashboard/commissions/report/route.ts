@@ -17,6 +17,7 @@ import { handleApiError } from '@/lib/api-errors'
 import { requireOwner } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
 import { buildCommissionReport, commissionReportCsv, commissionRange } from '@/lib/commissions'
+import { parseCalendarDateOnly } from '@/lib/validation'
 
 export async function GET(request: Request) {
   try {
@@ -29,12 +30,18 @@ export async function GET(request: Request) {
     let to: Date
     const fromParam = url.searchParams.get('from')
     const toParam = url.searchParams.get('to')
-    if (fromParam && toParam && /^\d{4}-\d{2}-\d{2}$/.test(fromParam) && /^\d{4}-\d{2}-\d{2}$/.test(toParam)) {
-      from = new Date(`${fromParam}T00:00:00Z`)
-      to = new Date(`${toParam}T00:00:00Z`)
-      if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) {
-        return NextResponse.json({ error: 'Invalid date range' }, { status: 400 })
+    if (fromParam !== null || toParam !== null) {
+      if (!fromParam || !toParam) {
+        return NextResponse.json({ error: 'Both from and to are required for a custom date range' }, { status: 400 })
       }
+      const parsedFrom = parseCalendarDateOnly(fromParam)
+      const parsedTo = parseCalendarDateOnly(toParam)
+      if (!parsedFrom || !parsedTo) {
+        return NextResponse.json({ error: 'Invalid date. Use real YYYY-MM-DD dates.' }, { status: 400 })
+      }
+      from = parsedFrom
+      to = parsedTo
+      if (from >= to) return NextResponse.json({ error: 'Invalid date range' }, { status: 400 })
     } else {
       const preset = url.searchParams.get('preset') ?? 'month'
       try {

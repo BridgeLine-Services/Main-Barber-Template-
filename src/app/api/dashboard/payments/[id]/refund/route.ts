@@ -7,6 +7,7 @@ import { getPaymentProvider } from '@/lib/payments'
 import { getPosSettings } from '@/lib/payments/pos'
 import { adjustCommissionsForRefund } from '@/lib/commissions'
 import { adjustGiftCardForRefund } from '@/lib/gift-cards'
+import { withTenant } from '@/lib/tenant-context'
 
 /** Refund (full or partial). Owner/admin only — never exposed to barbers. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -42,7 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // Stable fallback preserves safe retries for existing clients. Callers
     // making multiple intentional partial refunds should send a unique key.
     const idempotencyKey = suppliedIdempotencyKey ?? `refund:${payment.id}:${amount ?? 'full'}`
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await withTenant(businessId, async (tx) => {
       const res = await provider.refund(
         { businessId, tx },
         {

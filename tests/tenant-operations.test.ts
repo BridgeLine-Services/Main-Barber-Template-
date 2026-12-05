@@ -33,6 +33,8 @@ ok(classifySource('x.ts', "export async function load(tx: Prisma.TransactionClie
   'a file that receives a transaction client is contextual')
 ok(classifySource('x.ts', "export async function load(businessId: string) { return prisma.customer.findMany() }").classification === 'contextual',
   'a file that receives a tenant id from its caller is contextual')
+ok(classifySource('x.ts', "export async function charge(ctx: ProviderContext) { return ctx.tx.payment.create({ data: { businessId: ctx.businessId } }) }").classification === 'contextual',
+  'a provider context carrying the supplied transaction client is contextual')
 
 console.log('--- global access needs a reason, and an unknown file never gets one ---')
 ok(classifySource('x.ts', "await prisma.customer.findMany()").classification === 'unreviewed',

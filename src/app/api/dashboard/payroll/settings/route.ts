@@ -18,11 +18,9 @@ import { requireOwner, logAudit, toAuditJson } from '@/lib/auth-helpers'
 import { getPayrollSettings } from '@/lib/payroll'
 import { prisma } from '@/lib/prisma'
 import type { AuditAction } from '@prisma/client'
+import { parseCalendarDateOnly } from '@/lib/validation'
 
-const calendarDate = z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).refine((value) => {
-  const date = new Date(`${value}T00:00:00.000Z`)
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
-}, 'Must be a real calendar date')
+const calendarDate = z.string().refine((value) => parseCalendarDateOnly(value) !== null, 'Must be a real YYYY-MM-DD calendar date')
 const settingsSchema = z.object({
   enabled: z.boolean().optional(),
   barberSelfView: z.boolean().optional(),

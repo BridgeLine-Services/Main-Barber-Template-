@@ -7,6 +7,7 @@ import { isFeatureEnabledForBusiness } from '@/lib/features'
 import { resolvePaymentProvider, stripeConfigured } from '@/lib/payments'
 import { missingStripeConfiguration } from '@/lib/payments/providers/stripe-client'
 import { canRunCheckout, getPosSettings } from '@/lib/payments/pos'
+import { withTenant } from '@/lib/tenant-context'
 
 /**
  * Create an ONLINE charge (Stripe PaymentIntent) for an appointment:
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
     }
 
     const provider = resolvePaymentProvider({ paymentInPerson: false }) // online path
-    const result = await prisma.$transaction((tx) =>
+    const result = await withTenant(businessId, (tx) =>
       provider.createCharge(
         { businessId, tx },
         {

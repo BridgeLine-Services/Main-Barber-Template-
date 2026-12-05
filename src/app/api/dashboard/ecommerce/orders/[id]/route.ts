@@ -9,6 +9,7 @@ import { authOptions } from '@/lib/auth'
 import { handleApiError } from '@/lib/api-errors'
 import { prisma } from '@/lib/prisma'
 import { StorefrontError, advanceFulfillment, cancelOrder, listOrders, orderStats } from '@/lib/ecommerce'
+import { withTenant } from '@/lib/tenant-context'
 
 type SessionUser = { id?: string; role: string; businessId?: string | null }
 
@@ -71,7 +72,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           return NextResponse.json({ error: 'Invalid idempotency key' }, { status: 400 })
         }
         const idempotencyKey = suppliedIdempotencyKey ?? `order-refund:${order.id}`
-        const result = await prisma.$transaction(async (tx) => {
+        const result = await withTenant(user.businessId!, async (tx) => {
           const res = await provider.refund(
             { businessId: user.businessId!, tx },
             { paymentId: payment.id, idempotencyKey },
@@ -79,12 +80,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           if (res.ok) {
             await adjustCommissionsForRefund(tx, user.businessId!, payment.id)
             await adjustGiftCardForRefund(tx, user.businessId!, payment.id)
+            await tx.shopOrder.update({ where: { id: order.id }, data: { status: 'REFUNDED' } })
           }
           return res
         })
         if (!result.ok) return NextResponse.json({ error: result.error ?? 'Refund failed' }, { status: 409 })
-        const updated = await prisma.shopOrder.update({ where: { id: order.id }, data: { status: 'REFUNDED' } })
-        return NextResponse.json({ success: true, status: updated.status })
+        return NextResponse.json({ success: true, status: 'REFUNDED' })
       }
       default:
         return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
