@@ -1,15 +1,40 @@
 # Current status
 
 Last verified: 2026-12-04, against `main` at
-`34e539682210f38f9cdf2df37a73d0eed2059a23`.
+`f23922c33c4c0b1f18026ca405aa66332dad90eb`; follow-up changes are verified at
+`be6510965f1b916ce6c20097fc7e7982fcb52a36`.
 
-The reproducible Phase 0 results, current environment limitations, measured
-tenant-operation counts, and documentation discrepancies are recorded in
-[`BASELINE-2026-12-04.md`](BASELINE-2026-12-04.md). The sections below preserve
-the previous snapshot and are not current acceptance evidence.
+The reproducible Phase 0 results and initial environment limitations are recorded in
+[`BASELINE-2026-12-04.md`](BASELINE-2026-12-04.md), which is a historical snapshot against
+`34e539682210f38f9cdf2df37a73d0eed2059a23`. PR [#132](https://github.com/BridgeLine-Services/Main-Barber-Template-/pull/132)
+has since merged the JSON-LD security fix.
+
+## Verified follow-up
+
+- Both public JSON-LD script sinks use script-safe serialization. Rendered-output coverage passes
+  (`tests/seo-health.test.ts`: 66); the fix is on `main` through PR #132.
+- `package-lock.json` contains the available non-major `minimatch` security patch. Four high
+  advisories remain in the Prisma 6 toolchain and require evaluating a Prisma 7 major upgrade;
+  `npm audit --omit=dev` reports zero runtime advisories.
+- The dependency-repair workflow pins its actions to immutable SHAs, disables persisted checkout
+  credentials, and exposes the write token only to the final push step. Static security coverage
+  passes (`tests/security-sweep.test.ts`: 72); an actual GitHub workflow run remains unverified.
+- `npm run typecheck`, `npm run architecture:check` (852 files), `npm run test:architecture`,
+  `npm run client:independence`, `npm run test:cron-plan` (41), `npm run test:repair-executor`
+  (20), `npm run test:reliability-program` (104), the accessibility guard (44), and the
+  acceptance index (31) pass on the follow-up revision.
+- The tenant-operation inventory currently measures 71 filter-only operations. Production RLS
+  remains disabled; the documented role, tenant-context, staging, pooling, restore, and approval
+  gates are not satisfied.
+- Database-backed organization, booking, backup failure-mode, full CI, and production-build
+  verification remain incomplete because `DATABASE_URL` is unavailable. No claim of production
+  acceptance is made.
+
+The remaining sections preserve the older `e610dc5` snapshot and are not current acceptance
+evidence.
 
 > **Historical snapshot:** The following status was recorded against `e610dc5`
-> and is superseded by the verified baseline above. Its counts and feature claims
+> and is superseded by the follow-up above. Its counts and feature claims
 > must not be used as current without re-verification.
 
 ## Repository baseline
