@@ -110,7 +110,7 @@ export const ENV_REGISTRY: EnvVarSpec[] = [
     howToFix: 'Set DATABASE_URL to the full postgresql:// URL including user, password, host and database. Never commit it.',
   },
   {
-    name: 'POSTGRES_PRISMA_URL', description: 'Alternate Postgres connection name used by some Vercel/Prisma integrations', category: 'DATABASE',
+    name: 'POSTGRES_PRISMA_URL', description: 'Alternate PostgreSQL connection name used by a database integration', category: 'DATABASE',
     secret: true, public: false, platformManaged: false, requiredIn: NONE, requiredAt: 'build',
     format: 'postgres-url', connectivityTestable: true,
     howToObtain: 'Supplied by a Database integration that uses Prisma naming. Set DATABASE_URL instead when adding it by hand.',

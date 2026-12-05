@@ -44,9 +44,14 @@ async function main() {
   assert(!(await verifyGBPOAuthState(stale, userId, businessId)), 'a state older than ten minutes is refused')
 
   console.log('--- the development fallback is not used when a secret is configured ---')
+  const previousSecret = process.env.NEXTAUTH_SECRET
+  process.env.NEXTAUTH_SECRET = 'configured-test-oauth-state-secret'
+  delete process.env.CRON_SECRET
   const devSigned = createHmac('sha256', 'development-only-oauth-state-secret').update(`${userId}:${businessId}:${Date.now()}`).digest('base64url')
   const forged = Buffer.from(`${userId}:${businessId}:${Date.now()}:${devSigned}`).toString('base64url')
   assert(!(await verifyGBPOAuthState(forged, userId, businessId)), 'a state signed with the public development key is refused')
+  if (previousSecret === undefined) delete process.env.NEXTAUTH_SECRET
+  else process.env.NEXTAUTH_SECRET = previousSecret
 
   console.log(`\nOAuth state tests: ${passed} passed, ${failed} failed`)
   process.exit(failed === 0 ? 0 : 1)

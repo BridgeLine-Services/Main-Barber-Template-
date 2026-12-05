@@ -13,7 +13,7 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 
 const root = join(__dirname, '..')
 const DASHBOARD = join(root, 'src/app/api/dashboard')
@@ -77,7 +77,7 @@ const scopedByRequest: string[] = []
 
 for (const file of files) {
   const source = readFileSync(file, 'utf8')
-  const relative = file.slice(DASHBOARD.length + 1)
+  const relative = file.slice(DASHBOARD.length + 1).split(sep).join('/')
 
   if (!IDENTITY_HELPERS.some((helper) => source.includes(helper))) noIdentity.push(relative)
 
@@ -111,7 +111,7 @@ ok(
 
 // Every allowlisted route still exists; a stale entry hides a real change.
 for (const relative of Object.keys(BODY_TARGET_ALLOWED)) {
-  ok(`${relative} still exists`, files.some((file) => file.endsWith(relative)))
+  ok(`${relative} still exists`, files.some((file) => file.split(sep).join('/').endsWith(relative)))
 }
 
 assert.ok(p > 0)

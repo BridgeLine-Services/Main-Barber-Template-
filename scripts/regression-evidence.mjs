@@ -19,7 +19,7 @@
 
 import { spawn } from 'node:child_process'
 import { readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 
 const ROOT = process.cwd()
 // Tuning is CLI-only on purpose: env vars read by the source must be declared in
@@ -53,6 +53,10 @@ function filesIn(dir, filter) {
     .sort()
 }
 
+function displayPath(file) {
+  return relative(ROOT, file).split(sep).join('/')
+}
+
 const suites = filesIn(join(ROOT, 'tests'), (name) => name.endsWith('.test.ts'))
 const e2eScripts = withE2E
   ? filesIn(join(ROOT, 'e2e'), (name) => name.endsWith('.spec.ts')).filter(() => false) // Playwright specs are CI-gated, not tsx scripts
@@ -62,7 +66,7 @@ const targets = [...suites, ...e2eScripts]
 
 if (listOnly) {
   console.log(`${targets.length} suite(s) would run:`)
-  for (const file of targets) console.log(`  ${file.replace(ROOT + '/', '')}`)
+  for (const file of targets) console.log(`  ${displayPath(file)}`)
   process.exit(0)
 }
 
@@ -90,13 +94,19 @@ function runOne(file) {
     child.on('close', (code, signal) => {
       clearTimeout(timer)
       const lines = `${out}\n${err}`.split('\n').map((l) => l.trim()).filter(Boolean)
-      // The suites print their own summary; keep the most informative trailing line.
       const summary =
-        [...lines].reverse().find((l) => /passed|failed|checks|assertions|✅|❌/i.test(l)) ||
-        lines[lines.length - 1] ||
+        [...lines].reverse().find((line) =>
+          /(?:\b\d+\s+passed\b|\b\d+\s+failed\b|\b\d+\s+checks\b|\b\d+\s+assertions\b|✅|❌)/i.test(line) &&
+          !/^[{}\[\],]+$/.test(line) &&
+          !/^at\b/.test(line),
+        ) ||
+        lines.find((line) =>
+          /DATABASE_URL|Environment variable not found|PrismaClientInitializationError|not reachable|fetch failed/i.test(line),
+        ) ||
+        [...lines].reverse().find((line) => !/^[{}\[\],]+$/.test(line) && !/^at\b/.test(line)) ||
         '(no output)'
       resolve({
-        file: file.replace(ROOT + '/', ''),
+        file: displayPath(file),
         code,
         signal,
         ms: Date.now() - started,
@@ -131,9 +141,9 @@ const lines = [
   '',
   `Generated ${stamp} by \`scripts/regression-evidence.mjs\`.`,
   '',
-  'Every line below is a suite that actually ran in this checkout. The summary is the',
-  "suite's own closing line, so a passing suite that printed nothing useful shows no",
-  'summary rather than an invented one. Nothing here is copied from an earlier report.',
+  'Every line below is a suite that actually ran in this checkout. Summaries use the',
+  'suite result when available, or an actionable error line when one is present.',
+  'Nothing here is copied from an earlier report.',
   '',
   `- Suites run: **${results.length}**`,
   `- Passed: **${passed.length}**`,
@@ -161,5 +171,5 @@ const lines = [
 mkdirSync(join(ROOT, 'docs'), { recursive: true })
 const outPath = join(ROOT, 'docs', 'REGRESSION-EVIDENCE.md')
 writeFileSync(outPath, lines.join('\n'))
-console.log(`\nWrote ${outPath.replace(ROOT + '/', '')} — ${passed.length}/${results.length} passed`)
+console.log(`\nWrote ${displayPath(outPath)} — ${passed.length}/${results.length} passed`)
 process.exit(failed.length === 0 ? 0 : 1)
