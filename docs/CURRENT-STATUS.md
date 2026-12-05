@@ -1,13 +1,14 @@
 # Current status
 
 Last verified: 2026-12-04, against `main` at
-`f23922c33c4c0b1f18026ca405aa66332dad90eb`; follow-up changes are verified at
-`be6510965f1b916ce6c20097fc7e7982fcb52a36`.
+`641a293da643d61c00281af5b5995e728272ae64`; the latest reliability follow-up was verified at
+`0c63df4e9b7fe50763c044b6e44133aa650cd5b2`.
 
 The reproducible Phase 0 results and initial environment limitations are recorded in
 [`BASELINE-2026-12-04.md`](BASELINE-2026-12-04.md), which is a historical snapshot against
 `34e539682210f38f9cdf2df37a73d0eed2059a23`. PR [#132](https://github.com/BridgeLine-Services/Main-Barber-Template-/pull/132)
-has since merged the JSON-LD security fix.
+merged the JSON-LD security fix, and PR [#133](https://github.com/BridgeLine-Services/Main-Barber-Template-/pull/133)
+merged the dependency lockfile and initial workflow hardening.
 
 ## Verified follow-up
 
@@ -16,13 +17,18 @@ has since merged the JSON-LD security fix.
 - `package-lock.json` contains the available non-major `minimatch` security patch. Four high
   advisories remain in the Prisma 6 toolchain and require evaluating a Prisma 7 major upgrade;
   `npm audit --omit=dev` reports zero runtime advisories.
-- The dependency-repair workflow pins its actions to immutable SHAs, disables persisted checkout
-  credentials, and exposes the write token only to the final push step. Static security coverage
-  passes (`tests/security-sweep.test.ts`: 72); an actual GitHub workflow run remains unverified.
-- `npm run typecheck`, `npm run architecture:check` (852 files), `npm run test:architecture`,
-  `npm run client:independence`, `npm run test:cron-plan` (41), `npm run test:repair-executor`
-  (20), `npm run test:reliability-program` (104), the accessibility guard (44), and the
-  acceptance index (31) pass on the follow-up revision.
+- Dependency-repair follow-up (`src/lib/platform-reliability/github-repair-adapter.ts`,
+  `.github/workflows/repair-dependency-bump.yml`) validates the target package is already declared,
+  verifies no unexpected or untracked files changed, and opens a review-required PR only after the
+  isolated install, typecheck, lint, and `test:ci` workflow succeeds. The existing immutable action
+  pins and token boundaries remain in place. The adapter also rejects malformed dependency shapes.
+  A live GitHub workflow run remains unverified.
+- On follow-up revision `0c63df4`, `npm run typecheck`, `npm run architecture:check` (852 files),
+  `npm run test:architecture`, `npm run test:security-sweep` (74), the GitHub repair adapter test
+  (43), `npm run test:repair-executor` (20), `npm run test:reliability-program` (104), and targeted
+  ESLint pass.
+- Prior verified checks remain recorded for `npm run client:independence`, `npm run test:cron-plan`
+  (41), the accessibility guard (44), and the acceptance index (31).
 - The tenant-operation inventory currently measures 71 filter-only operations. Production RLS
   remains disabled; the documented role, tenant-context, staging, pooling, restore, and approval
   gates are not satisfied.
