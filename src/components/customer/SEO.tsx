@@ -1,4 +1,5 @@
 import React from 'react'
+import { serializeJsonLd } from '@/lib/serialize-json-ld'
 
 interface SEOProps {
   business?: {
@@ -149,7 +150,7 @@ export function SEO({ business, seo }: SEOProps) {
       {metaTags}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
       />
     </>
   )

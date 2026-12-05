@@ -13,6 +13,10 @@
 
 import { buildSeoHealthReport, groupSeoIssues, type SeoHealthInput } from '../src/lib/seo-health'
 import { HOME_MODULE_IDS } from '../src/lib/home-modules'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { SEO } from '../src/components/customer/SEO'
+import { StructuredData } from '../src/components/seo/StructuredData'
 import {
   inferStage,
   recommendForStage,
@@ -121,6 +125,32 @@ ok('hero is never offered as a new addition', !diffEmpty.add.includes('hero'))
 const diffRemove = recommendationDiff(['hero', 'faq', 'services'], ['hero', 'services'])
 ok('sections not in the recommendation are named as removable', diffRemove.remove.includes('faq'))
 ok('a recommendation does not touch hero', !diffRemove.remove.includes('hero'))
+
+console.log('--- JSON-LD script content cannot escape its script element ---')
+const jsonLdPayload = '</script><script>alert(1)</script>&\u2028\u2029'
+function checkJsonLd(name: string, html: string) {
+  const scriptTags = html.match(/<script\b/g) ?? []
+  ok(`${name} renders only its JSON-LD script`, scriptTags.length === 1)
+  const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)
+  ok(`${name} has a complete JSON-LD script`, match !== null)
+  if (!match) return
+
+  ok(`${name} escapes HTML-significant JSON-LD characters`, !/[<>&\u2028\u2029]/.test(match[1]))
+  const parsed: unknown = JSON.parse(match[1])
+  ok(
+    `${name} preserves the original value`,
+    typeof parsed === 'object' && parsed !== null && 'name' in parsed && parsed.name === jsonLdPayload,
+  )
+}
+
+checkJsonLd(
+  'business SEO',
+  renderToStaticMarkup(createElement(SEO, { business: { name: jsonLdPayload } })),
+)
+checkJsonLd(
+  'generic structured data',
+  renderToStaticMarkup(createElement(StructuredData, { data: { name: jsonLdPayload } })),
+)
 
 console.log(`\nSEO and homepage guidance tests: ${passed} passed, ${failed} failed`)
 if (failed > 0) process.exit(1)

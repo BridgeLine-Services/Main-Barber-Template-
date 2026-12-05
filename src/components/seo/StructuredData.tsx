@@ -1,4 +1,5 @@
 import React from 'react'
+import { serializeJsonLd } from '@/lib/serialize-json-ld'
 
 export interface StructuredDataProps {
   type?: 'LocalBusiness' | 'Service' | 'FAQPage' | 'BreadcrumbList' | 'WebSite'
@@ -11,7 +12,7 @@ export function StructuredData({ data }: StructuredDataProps) {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }}
+      dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }}
     />
   )
 }
