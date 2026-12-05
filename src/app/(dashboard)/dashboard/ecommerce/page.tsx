@@ -1,7 +1,7 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { getEcommerceSettings } from '@/lib/ecommerce'
 import { isFeatureEnabledForBusiness } from '@/lib/features'
 import { ProductsClient } from './ProductsClient'
@@ -22,10 +22,10 @@ export default async function EcommercePage() {
   }
 
   const [products, settings, featureEnabled] = await Promise.all([
-    prisma.product.findMany({
+    withTenant(user.businessId, (tx) => tx.product.findMany({
       where: { businessId: user.businessId },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-    }),
+    })),
     getEcommerceSettings(user.businessId),
     isFeatureEnabledForBusiness(user.businessId, 'ecommerce').catch(() => false),
   ])

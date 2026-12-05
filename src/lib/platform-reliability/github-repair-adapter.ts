@@ -88,13 +88,18 @@ export interface DependencyBumpChange {
 }
 
 export function isDependencyBump(change: unknown): change is DependencyBumpChange {
-  const candidate = change as DependencyBumpChange | null
-  return Boolean(candidate)
-    && typeof candidate?.packageName === 'string'
-    && typeof candidate?.toVersion === 'string'
+  if (!change || typeof change !== 'object') return false
+  const candidate = change as Partial<DependencyBumpChange>
+  return typeof candidate.packageName === 'string'
+    && typeof candidate.toVersion === 'string'
     && /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i.test(candidate.packageName)
     && /^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$/.test(candidate.toVersion)
-    && candidate.files.every((file) => isAllowedRepairPath(file.path))
+    && Array.isArray(candidate.files)
+    && candidate.files.every((file) =>
+      file !== null &&
+      typeof file === 'object' &&
+      typeof file.path === 'string' &&
+      isAllowedRepairPath(file.path))
 }
 
 /** Parse the approved change. Anything that is not a clean list of whole files is refused. */
@@ -170,16 +175,16 @@ export function createGitHubRepairAdapter(
     })
   }
 
-  async function createBranch(branch: string): Promise<boolean> {
+  async function createBranch(branch: string): Promise<string | null> {
     const base = await api(`/git/ref/heads/${baseBranch}`)
-    if (!base.ok) return false
+    if (!base.ok) return null
     const sha = ((await base.json()) as { object?: { sha?: string } }).object?.sha
-    if (!sha) return false
+    if (!sha) return null
     const created = await api('/git/refs', {
       method: 'POST',
       body: JSON.stringify({ ref: `refs/heads/${branch}`, sha }),
     })
-    return created.ok || created.status === 422
+    return created.ok ? sha : null
   }
 
   /**
@@ -254,7 +259,8 @@ export function createGitHubRepairAdapter(
       // as a class name and broke the production build, so this stays deliberately boring.
       const stamp = now().toISOString().replace(/\D/g, '').slice(0, 14)
       const branch = `repair/${slug(intent.key)}-${stamp}`
-      if (!(await createBranch(branch))) {
+      const baseSha = await createBranch(branch)
+      if (!baseSha) {
         attempt.failureReason = 'An isolated branch could not be created, so no change was written.'
         throw new Error(attempt.failureReason)
       }
@@ -267,11 +273,13 @@ export function createGitHubRepairAdapter(
         const dispatched = await api(`/actions/workflows/repair-dependency-bump.yml/dispatches`, {
           method: 'POST',
           body: JSON.stringify({
-            ref: branch,
+            ref: baseBranch,
             inputs: {
               package: dependencyBump.packageName,
               version: dependencyBump.toVersion,
               branch,
+              baseBranch,
+              baseSha,
               repairKey: slug(intent.key),
             },
           }),
@@ -289,30 +297,27 @@ export function createGitHubRepairAdapter(
           await api(`/git/refs/heads/${branch}`, { method: 'DELETE' }).catch(() => null)
           throw new Error(attempt.failureReason)
         }
-        return {
-          rollbackInstructions: `Delete branch ${branch}. The upgrade was applied and tested only on that branch; ${baseBranch} was never touched.`,
+      } else {
+        for (const file of parsed.files) {
+          const existing = await api(`/contents/${file.path}?ref=${branch}`)
+          const existingSha = existing.ok
+            ? ((await existing.json()) as { sha?: string }).sha
+            : undefined
+          const written = await api(`/contents/${file.path}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              message: `repair(${slug(intent.key)}): approved change`,
+              content: Buffer.from(file.content, 'utf8').toString('base64'),
+              branch,
+              ...(existingSha ? { sha: existingSha } : {}),
+            }),
+          })
+          if (!written.ok) {
+            attempt.failureReason = `The approved change to ${file.path} could not be written, so it was not submitted.`
+            throw new Error(attempt.failureReason)
+          }
+          attempt.affectedFiles.push(file.path)
         }
-      }
-
-      for (const file of parsed.files) {
-        const existing = await api(`/contents/${file.path}?ref=${branch}`)
-        const existingSha = existing.ok
-          ? ((await existing.json()) as { sha?: string }).sha
-          : undefined
-        const written = await api(`/contents/${file.path}`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            message: `repair(${slug(intent.key)}): approved change`,
-            content: Buffer.from(file.content, 'utf8').toString('base64'),
-            branch,
-            ...(existingSha ? { sha: existingSha } : {}),
-          }),
-        })
-        if (!written.ok) {
-          attempt.failureReason = `The approved change to ${file.path} could not be written, so it was not submitted.`
-          throw new Error(attempt.failureReason)
-        }
-        attempt.affectedFiles.push(file.path)
       }
 
       const pull = await api('/pulls', {
@@ -326,6 +331,10 @@ export function createGitHubRepairAdapter(
             '',
             `Repair key: \`${intent.key}\``,
             `Requested by: \`${intent.component}\``,
+            '',
+            dependencyBump
+              ? 'The isolated dependency workflow completed its install, typecheck, lint, and test:ci checks before this pull request was opened.'
+              : 'Required CI checks must pass before review and merge.',
             '',
             'This pull request was not merged and not deployed. Merging is a separate, human decision.',
           ].join('\n'),

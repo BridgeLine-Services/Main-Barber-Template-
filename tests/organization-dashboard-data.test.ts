@@ -189,7 +189,7 @@ async function main() {
 
     console.log('\n--- the figures the page shows ---')
     const range = { start: new Date(Date.now() - 30 * 86_400_000), end: new Date(), label: 'the last 30 days' }
-    const refs = await loadLocationRefs(ownerContext.context!.locationBusinessIds)
+    const refs = await loadLocationRefs(ownerContext.context!.organizationId, ownerContext.context!.locationBusinessIds)
     ok(refs.length === 2, 'the page loads exactly the locations the context allows')
     const rollups = await Promise.all(refs.map((ref) => loadLocationRollup(ref, range)))
     const report = buildOrganizationReport(organization.id, rollups, { generatedAt: new Date().toISOString(), rangeLabel: range.label })

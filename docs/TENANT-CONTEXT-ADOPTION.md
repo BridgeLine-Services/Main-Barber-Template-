@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 40 | opens or joins a tenant transaction itself |
-| Threaded | 24 | takes a transaction client from its caller |
-| Filter only | 48 | filters by tenant, runs on the global client |
+| Calls a context helper | 45 | opens or joins a tenant transaction itself |
+| Threaded | 21 | takes a transaction client from its caller |
+| Filter only | 46 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -28,7 +28,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 
 | File | Operations | Models |
 | --- | --- | --- |
-| `src/app/(dashboard)/dashboard/ecommerce/page.tsx` | 1 | product |
 | `scripts/qa-gallery-states.mjs` | 14 | business, mediaAsset, websiteContent |
 | `src/app/(dashboard)/dashboard/growth/page.tsx` | 12 | appointment, barber, business, customer, marketingCampaign, +5 |
 | `src/components/customer/home/CustomerHomepage.tsx` | 11 | barber, beforeAfterPair, faq, mediaAsset, review, +1 |
@@ -46,7 +45,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/before-after/page.tsx` | 4 | barber, beforeAfterPair, mediaAsset, service |
 | `src/app/(customer)/queue/[id]/page.tsx` | 3 | barber, waitlistEntry |
 | `src/app/(customer)/reviews/page.tsx` | 3 | review, websiteContent |
-| `src/app/(dashboard)/dashboard/marketing/page.tsx` | 3 | barber, marketingCampaign, service |
 | `src/app/(dashboard)/dashboard/no-shows/page.tsx` | 3 | appointment, noShowPolicy |
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | barber, service, user |
 | `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | barber, blockedTime, schedule |
@@ -80,9 +78,12 @@ when a file is added to it without a decision, so it can only shrink by design.
 ## Files that already carry the context
 
 - `src/app/(dashboard)/dashboard/appointments/page.tsx` (helper)
+- `src/app/(dashboard)/dashboard/ecommerce/page.tsx` (helper)
+- `src/app/(dashboard)/dashboard/marketing/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/organization/franchise-agreements/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/reliability/page.tsx` (helper)
+- `src/components/analytics/UtilisationSummary.tsx` (helper)
 - `src/lib/advanced-schedule.ts` (helper)
 - `src/lib/analytics.ts` (helper)
 - `src/lib/availability.ts` (helper)
@@ -105,7 +106,9 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/memberships.ts` (helper)
 - `src/lib/multi-location.ts` (helper)
 - `src/lib/onboarding.ts` (helper)
+- `src/lib/organization/report-query.ts` (helper)
 - `src/lib/organization/resolve.ts` (helper)
+- `src/lib/organization/scheduled-report.ts` (helper)
 - `src/lib/organization/service-template-service.ts` (helper)
 - `src/lib/payments/pos.ts` (helper)
 - `src/lib/payroll.ts` (helper)
@@ -124,7 +127,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/app/(dashboard)/dashboard/organization/structure/page.tsx` (threaded)
 - `src/app/platform/actions.ts` (threaded)
 - `src/app/unsubscribe/route.ts` (threaded)
-- `src/components/analytics/UtilisationSummary.tsx` (threaded)
 - `src/lib/auth-helpers.ts` (threaded)
 - `src/lib/notifications.ts` (threaded)
 - `src/lib/organization/announcement-channels.ts` (threaded)
@@ -135,8 +137,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/organization/franchise-ownership.ts` (threaded)
 - `src/lib/organization/invitations.ts` (threaded)
 - `src/lib/organization/location-service.ts` (threaded)
-- `src/lib/organization/report-query.ts` (threaded)
-- `src/lib/organization/scheduled-report.ts` (threaded)
 - `src/lib/organization/staff-sms-consent.ts` (threaded)
 - `src/lib/payments/providers/in-person.ts` (threaded)
 - `src/lib/payments/providers/stripe.ts` (threaded)

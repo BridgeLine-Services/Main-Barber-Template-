@@ -1,7 +1,7 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/prisma'
+import { assertTenantId, withTenant } from '@/lib/tenant-context'
 import { MarketingClient } from './MarketingClient'
 
 export default async function MarketingPage() {
@@ -9,21 +9,21 @@ export default async function MarketingPage() {
   if (!session?.user) redirect('/login')
 
   const user = session.user
-  const businessId = user.businessId
+  const businessId = assertTenantId(user.businessId)
 
   const [campaigns, barbers, services] = await Promise.all([
-    prisma.marketingCampaign.findMany({
+    withTenant(businessId, (tx) => tx.marketingCampaign.findMany({
       where: { businessId },
       orderBy: { createdAt: 'desc' },
-    }),
-    prisma.barber.findMany({
+    })),
+    withTenant(businessId, (tx) => tx.barber.findMany({
       where: { businessId, isActive: true },
       select: { id: true, name: true },
-    }),
-    prisma.service.findMany({
+    })),
+    withTenant(businessId, (tx) => tx.service.findMany({
       where: { businessId, isActive: true },
       select: { id: true, name: true },
-    }),
+    })),
   ])
 
   // Serialize dates to strings for the client component

@@ -32,6 +32,10 @@ function ok(name: string, condition: boolean, detail = '') {
 const ROOT = join(__dirname, '..')
 const API = join(ROOT, 'src', 'app', 'api')
 
+function repoPath(file: string): string {
+  return relative(ROOT, file).replace(/\\/g, '/')
+}
+
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry)
@@ -41,7 +45,7 @@ function walk(dir: string, out: string[] = []): string[] {
   return out
 }
 
-const routeFiles = walk(API).map((f) => relative(ROOT, f)).sort()
+const routeFiles = walk(API).map(repoPath).sort()
 ok('the API surface was found', routeFiles.length > 100, String(routeFiles.length))
 
 const GUARDS = [
@@ -165,6 +169,62 @@ ok(
 ok('the staged RLS scripts are present but not applied', existsSync(join(ROOT, 'prisma', 'rls', 'production-rls.sql')))
 ok('the RLS plan document exists', existsSync(join(ROOT, 'docs', 'RLS-STAGING-PLAN.md')))
 
+// ─── The isolated dependency runner limits token exposure ─────────────────
+
+const repairWorkflow = readFileSync(join(ROOT, '.github', 'workflows', 'repair-dependency-bump.yml'), 'utf8')
+ok(
+  'the repair workflow pins third-party actions to immutable commits',
+  /uses: actions\/checkout@[a-f0-9]{40}/i.test(repairWorkflow) &&
+    /uses: actions\/setup-node@[a-f0-9]{40}/i.test(repairWorkflow),
+)
+const checkoutStep = repairWorkflow.match(/- uses: actions\/checkout@[^\r\n]+\r?\n\s+with:\s*([\s\S]*?)\r?\n\s+- uses:/)
+ok('checkout does not persist credentials for dependency scripts', Boolean(checkoutStep?.[1].includes('persist-credentials: false')))
+
+const commitStepIndex = repairWorkflow.indexOf('- name: Commit the tested change to the isolated branch')
+const commitStep = commitStepIndex >= 0 ? repairWorkflow.slice(commitStepIndex) : ''
+const tokenIndex = repairWorkflow.indexOf('GH_TOKEN: ${{ github.token }}')
+ok(
+  'the write token is scoped to the final commit and push step',
+  tokenIndex >= commitStepIndex && commitStepIndex >= 0 &&
+    !repairWorkflow.slice(0, commitStepIndex).includes('GH_TOKEN'),
+)
+ok('the final push configures git authentication after tests', /gh auth setup-git[\s\S]*git push origin/.test(commitStep))
+const packageValidationIndex = repairWorkflow.indexOf('- name: Confirm the package is already declared')
+const installIndex = repairWorkflow.indexOf('npm install --save-exact')
+ok(
+  'the repair workflow only upgrades dependencies already present in the manifest',
+  packageValidationIndex >= 0 &&
+    packageValidationIndex < installIndex &&
+    repairWorkflow.includes('Object.prototype.hasOwnProperty.call(packageJson[section] ?? {}, process.env.PACKAGE)'),
+)
+const provenanceIndex = repairWorkflow.indexOf('- name: Verify branch provenance before running repository code')
+const setupNodeIndex = repairWorkflow.indexOf('- uses: actions/setup-node@')
+ok(
+  'branch provenance is verified before dependency scripts or tests run',
+  provenanceIndex > 0 &&
+    provenanceIndex < setupNodeIndex &&
+    repairWorkflow.includes('git merge-base --is-ancestor "$BASE_SHA" "$trusted_base"') &&
+    repairWorkflow.includes('if [ "$BASE_BRANCH" != "$DEFAULT_BRANCH" ]') &&
+    repairWorkflow.includes('if [ "$branch_head" != "$BASE_SHA" ]'),
+)
+const packageScriptsIndex = repairWorkflow.indexOf('- name: Verify package scripts and file scope before tests')
+const typecheckIndex = repairWorkflow.indexOf('- name: Typecheck')
+ok(
+  'trusted package scripts and file scope are checked before repository commands',
+  packageScriptsIndex > provenanceIndex &&
+    packageScriptsIndex < typecheckIndex &&
+    repairWorkflow.includes('base.scripts ?? {}') &&
+    repairWorkflow.includes('current.scripts ?? {}'),
+)
+const testsIndex = repairWorkflow.indexOf('- name: Tests')
+const manifestBoundaryIndex = repairWorkflow.indexOf('- name: Confirm only the manifests changed')
+ok(
+  'the repair workflow rejects untracked and unexpected test outputs before committing',
+  manifestBoundaryIndex > testsIndex &&
+    manifestBoundaryIndex < commitStepIndex &&
+    repairWorkflow.includes('git ls-files --others --exclude-standard'),
+)
+
 // ─── Raw HTML injection does not spread ───────────────────────────────────
 
 function walkSource(dir: string, out: string[] = []): string[] {
@@ -186,7 +246,7 @@ const DSH_ALLOWED = new Set([
 ])
 const dsh = walkSource(join(ROOT, 'src'))
   .filter((f) => readFileSync(f, 'utf8').includes('dangerouslySetInnerHTML'))
-  .map((f) => relative(ROOT, f))
+  .map(repoPath)
   .sort()
 ok(
   'raw HTML injection is confined to the reviewed files',

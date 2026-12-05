@@ -23,6 +23,14 @@ on:
         description: 'The isolated branch the executor created'
         required: true
         type: string
+      baseBranch:
+        description: 'The trusted branch from which the executor created the isolated branch'
+        required: true
+        type: string
+      baseSha:
+        description: 'The exact trusted commit used to create the isolated branch'
+        required: true
+        type: string
       repairKey:
         description: 'The repair identifier, for the commit message and the log'
         required: true
@@ -46,6 +54,9 @@ jobs:
           PACKAGE: ${{ inputs.package }}
           VERSION: ${{ inputs.version }}
           BRANCH: ${{ inputs.branch }}
+          BASE_BRANCH: ${{ inputs.baseBranch }}
+          BASE_SHA: ${{ inputs.baseSha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           # A package name is a name, not a command. Anything else stops here.
@@ -61,20 +72,77 @@ jobs:
             echo "::error::Refusing a branch that is not a repair branch."
             exit 1
           fi
+          if ! git check-ref-format --branch "$BASE_BRANCH" >/dev/null 2>&1; then
+            echo "::error::Refusing an invalid trusted base branch."
+            exit 1
+          fi
+          if [ "$BASE_BRANCH" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::The trusted base must be the repository default branch."
+            exit 1
+          fi
+          if ! printf '%s' "$BASE_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::Refusing an invalid trusted base commit."
+            exit 1
+          fi
           if [ "$BRANCH" = "main" ]; then
             echo "::error::A repair never runs on the default branch."
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ inputs.branch }}
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - name: Verify branch provenance before running repository code
+        env:
+          BRANCH: ${{ inputs.branch }}
+          BASE_BRANCH: ${{ inputs.baseBranch }}
+          BASE_SHA: ${{ inputs.baseSha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          trusted_base="refs/remotes/origin/${DEFAULT_BRANCH}"
+          if ! git show-ref --verify --quiet "$trusted_base"; then
+            echo "::error::The trusted base branch was not fetched."
+            exit 1
+          fi
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "::error::The trusted base commit does not exist in this checkout."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$BASE_SHA" "$trusted_base"; then
+            echo "::error::The base commit is not part of the trusted branch history."
+            exit 1
+          fi
+          branch_head="$(git rev-parse HEAD)"
+          if [ "$branch_head" != "$BASE_SHA" ]; then
+            echo "::error::The isolated branch does not match the executor-created base commit."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
+
+      - name: Confirm the package is already declared
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs')
+          const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+          const sections = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+          const declared = sections.some((section) =>
+            Object.prototype.hasOwnProperty.call(packageJson[section] ?? {}, process.env.PACKAGE)
+          )
+          if (!declared) {
+            console.error('::error::Only dependencies already declared in package.json may be upgraded.')
+            process.exit(1)
+          }
+          NODE
 
       - name: Install the approved version
         env:
@@ -82,17 +150,39 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: npm install --save-exact "${PACKAGE}@${VERSION}"
 
-      - name: Confirm only the manifests changed
+      - name: Verify package scripts and file scope before tests
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION: ${{ inputs.version }}
+          BASE_SHA: ${{ inputs.baseSha }}
         run: |
           set -euo pipefail
-          # A dependency upgrade touches the manifest and the lockfile. Anything else is not this
-          # repair, and is stopped before it can be proposed for review.
-          changed="$(git diff --name-only | sort | tr '\n' ' ')"
-          echo "Changed: $changed"
+          node <<'NODE'
+          const { execFileSync } = require('node:child_process')
+          const fs = require('node:fs')
+          const base = JSON.parse(execFileSync('git', ['show', `${process.env.BASE_SHA}:package.json`], { encoding: 'utf8' }))
+          const current = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+          const sections = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+          const version = sections.map((section) => current[section]?.[process.env.PACKAGE]).find(Boolean)
+          if (version !== process.env.VERSION) {
+            console.error('::error::The manifest does not contain the exact approved dependency version.')
+            process.exit(1)
+          }
+          if (JSON.stringify(base.scripts ?? {}) !== JSON.stringify(current.scripts ?? {})) {
+            console.error('::error::Dependency scripts changed; refusing to run repository commands.')
+            process.exit(1)
+          }
+          NODE
+          untracked="$(git ls-files --others --exclude-standard)"
+          if [ -n "$untracked" ]; then
+            echo "::error::Unexpected untracked files were created: $untracked"
+            exit 1
+          fi
+          changed="$(git diff --name-only "$BASE_SHA" | sort -u)"
           for file in $changed; do
             case "$file" in
               package.json|package-lock.json) ;;
-              *) echo "::error::Unexpected file changed: $file"; exit 1 ;;
+              *) echo "::error::Unexpected file changed before tests: $file"; exit 1 ;;
             esac
           done
 
@@ -112,14 +202,35 @@ jobs:
           fi
           npm run test:ci
 
+      - name: Confirm only the manifests changed
+        env:
+          BASE_SHA: ${{ inputs.baseSha }}
+        run: |
+          set -euo pipefail
+          # Install scripts and tests must not alter or add files outside the approved manifests.
+          untracked="$(git ls-files --others --exclude-standard)"
+          if [ -n "$untracked" ]; then
+            echo "::error::Unexpected untracked files were created: $untracked"
+            exit 1
+          fi
+          changed="$( { git diff --name-only "$BASE_SHA"; git diff --cached --name-only; } | sort -u | tr '\n' ' ')"
+          echo "Changed: $changed"
+          for file in $changed; do
+            case "$file" in
+              package.json|package-lock.json) ;;
+              *) echo "::error::Unexpected file changed: $file"; exit 1 ;;
+            esac
+          done
+
       - name: Commit the tested change to the isolated branch
         env:
           REPAIR_KEY: ${{ inputs.repairKey }}
           PACKAGE: ${{ inputs.package }}
           VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if git diff --quiet; then
+          if git diff --quiet && git diff --cached --quiet; then
             echo "::error::The install produced no change, so there is nothing to propose."
             exit 1
           fi
@@ -127,4 +238,5 @@ jobs:
           git config user.email "reliability-executor@users.noreply.github.com"
           git add package.json package-lock.json
           git commit -m "repair(${REPAIR_KEY}): ${PACKAGE} to ${VERSION}"
+          gh auth setup-git
           git push origin "HEAD:${{ inputs.branch }}"
