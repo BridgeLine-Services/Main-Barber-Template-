@@ -169,6 +169,27 @@ ok(
 ok('the staged RLS scripts are present but not applied', existsSync(join(ROOT, 'prisma', 'rls', 'production-rls.sql')))
 ok('the RLS plan document exists', existsSync(join(ROOT, 'docs', 'RLS-STAGING-PLAN.md')))
 
+// ─── The isolated dependency runner limits token exposure ─────────────────
+
+const repairWorkflow = readFileSync(join(ROOT, '.github', 'workflows', 'repair-dependency-bump.yml'), 'utf8')
+ok(
+  'the repair workflow pins third-party actions to immutable commits',
+  /uses: actions\/checkout@[a-f0-9]{40}/i.test(repairWorkflow) &&
+    /uses: actions\/setup-node@[a-f0-9]{40}/i.test(repairWorkflow),
+)
+const checkoutStep = repairWorkflow.match(/- uses: actions\/checkout@[^\r\n]+\r?\n\s+with:\s*([\s\S]*?)\r?\n\s+- uses:/)
+ok('checkout does not persist credentials for dependency scripts', Boolean(checkoutStep?.[1].includes('persist-credentials: false')))
+
+const commitStepIndex = repairWorkflow.indexOf('- name: Commit the tested change to the isolated branch')
+const commitStep = commitStepIndex >= 0 ? repairWorkflow.slice(commitStepIndex) : ''
+const tokenIndex = repairWorkflow.indexOf('GH_TOKEN: ${{ github.token }}')
+ok(
+  'the write token is scoped to the final commit and push step',
+  tokenIndex >= commitStepIndex && commitStepIndex >= 0 &&
+    !repairWorkflow.slice(0, commitStepIndex).includes('GH_TOKEN'),
+)
+ok('the final push configures git authentication after tests', /gh auth setup-git[\s\S]*git push origin/.test(commitStep))
+
 // ─── Raw HTML injection does not spread ───────────────────────────────────
 
 function walkSource(dir: string, out: string[] = []): string[] {
