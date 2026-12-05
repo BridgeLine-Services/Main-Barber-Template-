@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 42 | opens or joins a tenant transaction itself |
+| Calls a context helper | 45 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 69 | filters by tenant, runs on the global client |
+| Filter only | 66 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -30,8 +30,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | --- | --- | --- |
 | `src/lib/payments/providers/stripe.ts` | 9 | payment |
 | `src/lib/payments/providers/in-person.ts` | 7 | payment |
-| `src/components/analytics/UtilisationSummary.tsx` | 3 | appointment, membership, schedule |
-| `src/app/(dashboard)/dashboard/ecommerce/page.tsx` | 1 | product |
 | `src/lib/organization/location-service.ts` | 27 | appointment, barber, business, commissionEntry, customer, +7 |
 | `src/lib/organization/employee-groups.ts` | 20 | organizationConfigAudit, organizationEmployeeGroup, organizationEmployeeGroupMember, organizationLocation, organizationMember, +2 |
 | `src/lib/organization/invitations.ts` | 17 | auditLog, notificationLog, organizationInvitation, organizationMember, user |
@@ -64,7 +62,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/lib/organization/announcement-channels.ts` | 4 | business, organizationMember, staffLocationAssignment, user |
 | `src/app/(customer)/queue/[id]/page.tsx` | 3 | barber, waitlistEntry |
 | `src/app/(customer)/reviews/page.tsx` | 3 | review, websiteContent |
-| `src/app/(dashboard)/dashboard/marketing/page.tsx` | 3 | barber, marketingCampaign, service |
 | `src/app/(dashboard)/dashboard/no-shows/page.tsx` | 3 | appointment, noShowPolicy |
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | barber, service, user |
 | `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | barber, blockedTime, schedule |
@@ -101,9 +98,12 @@ when a file is added to it without a decision, so it can only shrink by design.
 ## Files that already carry the context
 
 - `src/app/(dashboard)/dashboard/appointments/page.tsx` (helper)
+- `src/app/(dashboard)/dashboard/ecommerce/page.tsx` (helper)
+- `src/app/(dashboard)/dashboard/marketing/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/organization/franchise-agreements/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/reliability/page.tsx` (helper)
+- `src/components/analytics/UtilisationSummary.tsx` (helper)
 - `src/lib/advanced-schedule.ts` (helper)
 - `src/lib/analytics.ts` (helper)
 - `src/lib/availability.ts` (helper)

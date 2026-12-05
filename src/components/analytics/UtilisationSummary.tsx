@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/prisma'
+import { assertTenantId, withTenant } from '@/lib/tenant-context'
 import { buildUtilisation } from '@/lib/analytics/utilisation'
 
 const DAYS = 30
@@ -10,6 +10,7 @@ const DAYS = 30
  * never a zero.
  */
 async function load(businessId: string) {
+  const businessScope = assertTenantId(businessId)
   const since = new Date(Date.now() - DAYS * 24 * 60 * 60 * 1000)
 
   const safe = async <T,>(run: () => Promise<T>): Promise<T | null> => {
@@ -21,24 +22,24 @@ async function load(businessId: string) {
   }
 
   const schedules = await safe(() =>
-    prisma.schedule.findMany({
+    withTenant(businessScope, (tx) => tx.schedule.findMany({
       where: { barber: { businessId } },
       select: { dayOfWeek: true, startTime: true, endTime: true, isOff: true },
-    }),
+    })),
   )
 
   const appointments = await safe(() =>
-    prisma.appointment.findMany({
+    withTenant(businessScope, (tx) => tx.appointment.findMany({
       where: { businessId, startTime: { gte: since } },
       select: { startTime: true, status: true, service: { select: { duration: true } } },
-    }),
+    })),
   )
 
   const memberships = await safe(() =>
-    prisma.membership.findMany({
+    withTenant(businessScope, (tx) => tx.membership.findMany({
       where: { businessId },
       select: { status: true, plan: { select: { price: true } } },
-    }),
+    })),
   )
 
   return buildUtilisation({
