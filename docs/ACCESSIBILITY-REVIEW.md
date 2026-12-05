@@ -1,5 +1,9 @@
 # Accessibility review (automated pass, 2026-11-17)
 
+> **Historical automated snapshot.** It is not a current accessibility
+> acceptance result. The current baseline and outstanding verification limits
+> are tracked in [`CURRENT-STATUS.md`](CURRENT-STATUS.md).
+
 Status: **automated pass complete, independent human review still outstanding.**
 No page markup was changed in this round. Everything below is a finding to act on
 deliberately, not a list of things that were "fixed" by guessing at a browser.

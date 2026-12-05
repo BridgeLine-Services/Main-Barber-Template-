@@ -32,6 +32,10 @@ function ok(name: string, condition: boolean, detail = '') {
 const ROOT = join(__dirname, '..')
 const API = join(ROOT, 'src', 'app', 'api')
 
+function repoPath(file: string): string {
+  return relative(ROOT, file).replace(/\\/g, '/')
+}
+
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry)
@@ -41,7 +45,7 @@ function walk(dir: string, out: string[] = []): string[] {
   return out
 }
 
-const routeFiles = walk(API).map((f) => relative(ROOT, f)).sort()
+const routeFiles = walk(API).map(repoPath).sort()
 ok('the API surface was found', routeFiles.length > 100, String(routeFiles.length))
 
 const GUARDS = [
@@ -186,7 +190,7 @@ const DSH_ALLOWED = new Set([
 ])
 const dsh = walkSource(join(ROOT, 'src'))
   .filter((f) => readFileSync(f, 'utf8').includes('dangerouslySetInnerHTML'))
-  .map((f) => relative(ROOT, f))
+  .map(repoPath)
   .sort()
 ok(
   'raw HTML injection is confined to the reviewed files',

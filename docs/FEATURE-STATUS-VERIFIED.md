@@ -1,5 +1,11 @@
 # Feature status, verified against the code (2026-11-26)
 
+> **Historical snapshot, not current acceptance evidence.** The current status
+> and baseline are in [`CURRENT-STATUS.md`](CURRENT-STATUS.md). In particular,
+> the production-RLS statement below is not verified by the current baseline:
+> [`RLS-STAGING-PLAN.md`](RLS-STAGING-PLAN.md) says policies have not been
+> applied and no live production database was inspected.
+
 This page records what was **run**, not what a previous report claimed. Every status below
 was checked by reading the implementation and executing its suite against a local
 PostgreSQL 18 with all migrations applied. Where a suite could not run in this environment,

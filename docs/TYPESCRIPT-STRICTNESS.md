@@ -1,5 +1,11 @@
 # TypeScript strictness: measured, not asserted
 
+> **Progress log with dated measurements.** The most recent section is dated
+> 2026-11-30; it is not a fresh measurement of every claim below. The staged
+> typecheck passed in the 2026-12-04 baseline. See
+> [`CURRENT-STATUS.md`](CURRENT-STATUS.md) for the current installed TypeScript
+> version and check results.
+
 `strict` is still `false`. That is a fact, not a plan. What follows is measured on this
 repository at the commit that added this file, so the gap is a number rather than an opinion.
 
