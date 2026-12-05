@@ -20,8 +20,8 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | --- | --- |
 | Files performing database operations | 137 |
 | Operations (Prisma calls and raw SQL) | 869 |
-| Scoped: a tenant key appears in a where clause or a write | 46 |
-| Contextual: takes a tenant id or a transaction client from its caller | 66 |
+| Scoped: a tenant key appears in a where clause or a write | 36 |
+| Contextual: takes a tenant id or a transaction client from its caller | 76 |
 | Global by review, with a recorded justification | 25 |
 | Unreviewed | 0 |
 
@@ -45,14 +45,14 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `scripts/rls-status.ts` | 0 | 1 | — | global (reviewed) |
 | `scripts/seed-featured-module-qa.ts` | 2 | 0 | websiteContent | global (reviewed) |
 | `scripts/seed-portfolio-qa.ts` | 9 | 0 | barber, beforeAfterPair, business, mediaAsset, +1 | scoped |
-| `src/app/(customer)/about/page.tsx` | 1 | 0 | barber | scoped |
+| `src/app/(customer)/about/page.tsx` | 1 | 0 | barber | contextual |
 | `src/app/(customer)/appointment/[confirmationNumber]/page.tsx` | 2 | 0 | appointment | global (reviewed) |
 | `src/app/(customer)/barbers/[slug]/page.tsx` | 5 | 0 | barber, beforeAfterPair, review, websiteContent | scoped |
-| `src/app/(customer)/barbers/page.tsx` | 2 | 0 | barber, websiteContent | scoped |
-| `src/app/(customer)/faq/page.tsx` | 1 | 0 | faq | scoped |
+| `src/app/(customer)/barbers/page.tsx` | 2 | 0 | barber, websiteContent | contextual |
+| `src/app/(customer)/faq/page.tsx` | 1 | 0 | faq | contextual |
 | `src/app/(customer)/gallery/page.tsx` | 4 | 0 | mediaAsset, service, websiteContent | scoped |
-| `src/app/(customer)/layout.tsx` | 2 | 0 | businessSEO, websiteContent | scoped |
-| `src/app/(customer)/page.tsx` | 2 | 0 | businessSEO, websiteContent | scoped |
+| `src/app/(customer)/layout.tsx` | 2 | 0 | businessSEO, websiteContent | contextual |
+| `src/app/(customer)/page.tsx` | 2 | 0 | businessSEO, websiteContent | contextual |
 | `src/app/(customer)/portal/page.tsx` | 1 | 0 | business | global (reviewed) |
 | `src/app/(customer)/queue/[id]/page.tsx` | 3 | 0 | barber, waitlistEntry | scoped |
 | `src/app/(customer)/queue/page.tsx` | 2 | 0 | barber, service | scoped |
@@ -77,7 +77,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(dashboard)/dashboard/loyalty/page.tsx` | 2 | 0 | businessRewardProgram | scoped |
 | `src/app/(dashboard)/dashboard/marketing/page.tsx` | 3 | 0 | barber, marketingCampaign, service | contextual |
 | `src/app/(dashboard)/dashboard/my-numbers/page.tsx` | 5 | 0 | appointment, barber, service | contextual |
-| `src/app/(dashboard)/dashboard/no-shows/page.tsx` | 3 | 0 | appointment, noShowPolicy | scoped |
+| `src/app/(dashboard)/dashboard/no-shows/page.tsx` | 3 | 0 | appointment, noShowPolicy | contextual |
 | `src/app/(dashboard)/dashboard/organization/announcements/page.tsx` | 2 | 0 | business, organizationLocation | scoped |
 | `src/app/(dashboard)/dashboard/organization/assignments/page.tsx` | 2 | 0 | organizationMember, user | scoped |
 | `src/app/(dashboard)/dashboard/organization/franchise-agreements/page.tsx` | 2 | 0 | franchiseAgreement, organizationLocation | contextual |
@@ -87,10 +87,10 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(dashboard)/dashboard/page.tsx` | 2 | 0 | appointment, business | contextual |
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | 0 | barber, service, user | scoped |
 | `src/app/(dashboard)/dashboard/reliability/page.tsx` | 4 | 0 | backupRun, maintenanceAction, restoreDrill | contextual |
-| `src/app/(dashboard)/dashboard/reviews/page.tsx` | 2 | 0 | barber, review | scoped |
-| `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | 0 | barber, blockedTime, schedule | scoped |
-| `src/app/(dashboard)/dashboard/seo-health/page.tsx` | 6 | 0 | barber, business, businessSEO, mediaAsset, +2 | scoped |
-| `src/app/(dashboard)/dashboard/services/page.tsx` | 2 | 0 | barber, service | scoped |
+| `src/app/(dashboard)/dashboard/reviews/page.tsx` | 2 | 0 | barber, review | contextual |
+| `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | 0 | barber, blockedTime, schedule | contextual |
+| `src/app/(dashboard)/dashboard/seo-health/page.tsx` | 6 | 0 | barber, business, businessSEO, mediaAsset, +2 | contextual |
+| `src/app/(dashboard)/dashboard/services/page.tsx` | 2 | 0 | barber, service | contextual |
 | `src/app/(dashboard)/dashboard/setup/page.tsx` | 1 | 0 | user | global (reviewed) |
 | `src/app/(dashboard)/dashboard/time-clock/page.tsx` | 1 | 0 | business | scoped |
 | `src/app/(dashboard)/dashboard/website-navigation/page.tsx` | 1 | 0 | websiteContent | scoped |

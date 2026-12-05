@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { prisma } from '@/lib/prisma'
 import { resolveBusiness } from '@/lib/tenant'
+import { withTenant } from '@/lib/tenant-context'
 import { CustomerHomepage } from '@/components/customer/home/CustomerHomepage'
 
 
@@ -19,9 +20,9 @@ export async function generateMetadata(): Promise<Metadata> {
   const locationStr = [city, state].filter(Boolean).join(', ')
 
   // Fetch SEO overrides if available
-  const seo = await prisma.businessSEO.findUnique({
-    where: { businessId: business.id },
-  }).catch(() => null)
+  const seo = await withTenant(business.id, (tx) =>
+    tx.businessSEO.findUnique({ where: { businessId: business.id } }),
+  ).catch(() => null)
 
   const title = seo?.siteTitle || (locationStr
     ? `${shopName} | Premium Barbershop in ${locationStr}`
@@ -75,9 +76,9 @@ export default async function HomePage() {
 
   // Owner-editable hero + section copy/toggles (dashboard → Settings → Website
   // Content). Every field is optional; the site falls back to business data.
-  const rawContent = await prisma.websiteContent.findUnique({
-    where: { businessId: business.id },
-  }).catch(() => null)
+  const rawContent = await withTenant(business.id, (tx) =>
+    tx.websiteContent.findUnique({ where: { businessId: business.id } }),
+  ).catch(() => null)
 
   // Draft/publish: render the published snapshot when one exists; the live
   // editable fields are the DRAFT and only reach the public site after the

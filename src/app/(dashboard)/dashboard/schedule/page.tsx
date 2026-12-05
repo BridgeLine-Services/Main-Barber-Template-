@@ -3,7 +3,7 @@ import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import type { Barber, BlockedTime, Schedule } from '@prisma/client'
-import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { ScheduleEditor } from '@/components/dashboard/ScheduleEditor'
 import { AvailabilityOverrides } from '@/components/dashboard/AvailabilityOverrides'
 import { TimeOffManager } from '@/components/dashboard/TimeOffManager'
@@ -28,10 +28,12 @@ export default async function SchedulePage(props: SchedulePageProps) {
 
   let allBarbers: Barber[] = []
   try {
-    allBarbers = await prisma.barber.findMany({
-      where: { businessId, isActive: true },
-      orderBy: { name: 'asc' },
-    })
+    allBarbers = await withTenant(businessId, (tx) =>
+      tx.barber.findMany({
+        where: { businessId, isActive: true },
+        orderBy: { name: 'asc' },
+      }),
+    )
   } catch (error) {
     console.error('Failed to load barbers for schedule:', error)
   }
@@ -59,19 +61,21 @@ export default async function SchedulePage(props: SchedulePageProps) {
   let blockedTimes: BlockedTime[] = []
 
   try {
-    [schedules, blockedTimes] = await Promise.all([
-      prisma.schedule.findMany({
-        where: { barberId: targetBarberId },
-      }),
-      prisma.blockedTime.findMany({
-        where: {
-          businessId,
-          OR: [{ barberId: targetBarberId }, { barberId: null }],
-          endTime: { gte: new Date() },
-        },
-        orderBy: { startTime: 'asc' },
-      }),
-    ])
+    [schedules, blockedTimes] = await withTenant(businessId, (tx) =>
+      Promise.all([
+        tx.schedule.findMany({
+          where: { barberId: targetBarberId, barber: { businessId } },
+        }),
+        tx.blockedTime.findMany({
+          where: {
+            businessId,
+            OR: [{ barberId: targetBarberId }, { barberId: null }],
+            endTime: { gte: new Date() },
+          },
+          orderBy: { startTime: 'asc' },
+        }),
+      ]),
+    )
   } catch (error) {
     console.error('Failed to load schedule data:', error)
   }

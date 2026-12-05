@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { getBarberNextAvailable } from '@/lib/availability'
 import { format, parseISO } from 'date-fns'
 import { resolveBusiness } from '@/lib/tenant'
+import { withTenant } from '@/lib/tenant-context'
 import { visualConfigFromContent } from '@/lib/visual-config'
 import { getInitials } from '@/lib/utils'
 import type { Prisma } from '@prisma/client'
@@ -44,7 +45,8 @@ export default async function BarbersPage() {
     )
   }
 
-  const barbers: BarberWithRelations[] = await prisma.barber.findMany({
+  const barbers: BarberWithRelations[] = await withTenant(business.id, (tx) =>
+    tx.barber.findMany({
     where: { businessId: business.id, isActive: true },
     include: {
       services: {
@@ -56,8 +58,9 @@ export default async function BarbersPage() {
         select: { rating: true },
       },
     },
-    orderBy: { order: 'asc' },
-  })
+      orderBy: { order: 'asc' },
+    }),
+  )
 
   // NEXT AVAILABLE chips — real slots from the same engine the booking
   // flow uses, never marketing copy. A barber with nothing open in the
@@ -80,9 +83,9 @@ export default async function BarbersPage() {
   )
 
   // Tenant visual identity (published snapshot → composition).
-  const rawContent = await prisma.websiteContent.findUnique({
-    where: { businessId: business.id },
-  }).catch(() => null)
+  const rawContent = await withTenant(business.id, (tx) =>
+    tx.websiteContent.findUnique({ where: { businessId: business.id } }),
+  ).catch(() => null)
   const content = rawContent?.publishedContent
     ? { ...rawContent, ...(rawContent.publishedContent as Record<string, unknown>) }
     : rawContent

@@ -1,10 +1,10 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/prisma'
 import { canManageBusiness } from '@/lib/permissions'
 import { NoShowManagementClient } from './NoShowManagementClient'
 import type { NoShowData } from './NoShowManagementClient'
+import { withTenant } from '@/lib/tenant-context'
 
 export default async function NoShowManagementPage() {
   const session = await getServerSession(authOptions)
@@ -21,7 +21,8 @@ export default async function NoShowManagementPage() {
   let initialData: NoShowData | null = null
 
   try {
-    const noShows = await prisma.appointment.findMany({
+    const { noShows, policy } = await withTenant(user.businessId, async (tx) => {
+      const rows = await tx.appointment.findMany({
       where: {
         businessId: user.businessId,
         status: 'NO_SHOW',
@@ -33,23 +34,18 @@ export default async function NoShowManagementPage() {
         barber: { select: { name: true } },
         service: { select: { name: true, price: true } },
       },
-      orderBy: { startTime: 'desc' },
-      take: 100,
+        orderBy: { startTime: 'desc' },
+        take: 100,
+      })
+
+      let found = await tx.noShowPolicy.findFirst({ where: { businessId: user.businessId } })
+      if (!found) found = await tx.noShowPolicy.create({ data: { businessId: user.businessId } })
+      return { noShows: rows, policy: found }
     })
 
     const customerNoShowCounts = new Map<string, number>()
     for (const a of noShows) {
       customerNoShowCounts.set(a.customerId, (customerNoShowCounts.get(a.customerId) || 0) + 1)
-    }
-
-    let policy = await prisma.noShowPolicy.findFirst({
-      where: { businessId: user.businessId },
-    })
-
-    if (!policy) {
-      policy = await prisma.noShowPolicy.create({
-        data: { businessId: user.businessId },
-      })
     }
 
     const serializedNoShows = noShows.map(a => ({

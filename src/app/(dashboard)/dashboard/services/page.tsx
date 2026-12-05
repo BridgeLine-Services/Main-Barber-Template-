@@ -2,10 +2,10 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import type { Barber, Prisma } from '@prisma/client'
-import { prisma } from '@/lib/prisma'
 import { canManageBusiness } from '@/lib/permissions'
 import { ServicesClient } from '@/components/dashboard/ServicesClient'
 import { BarberServicesClient } from '@/components/dashboard/BarberServicesClient'
+import { withTenant } from '@/lib/tenant-context'
 
 export default async function ServicesPage() {
   const session = await getServerSession(authOptions)
@@ -27,8 +27,9 @@ export default async function ServicesPage() {
   let barbers: Barber[] = []
 
   try {
-    [services, barbers] = await Promise.all([
-      prisma.service.findMany({
+    [services, barbers] = await withTenant(businessId, (tx) =>
+      Promise.all([
+        tx.service.findMany({
         where: { businessId },
         include: {
           barbers: {
@@ -39,11 +40,12 @@ export default async function ServicesPage() {
         },
         orderBy: { order: 'asc' },
       }),
-      prisma.barber.findMany({
-        where: { businessId, isActive: true },
-        orderBy: { name: 'asc' },
-      }),
-    ])
+        tx.barber.findMany({
+          where: { businessId, isActive: true },
+          orderBy: { name: 'asc' },
+        }),
+      ]),
+    )
   } catch (error) {
     console.error('Failed to load services:', error)
   }

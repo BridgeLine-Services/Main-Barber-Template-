@@ -5,6 +5,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { resolveBusiness } from '@/lib/tenant'
+import { withTenant } from '@/lib/tenant-context'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -75,10 +76,12 @@ export default async function FAQPage() {
   let categories: { category: string; questions: { q: string; a: string }[] }[] = DEFAULT_FAQS
 
   if (business) {
-    const faqs = await prisma.faq.findMany({
-      where: { businessId: business.id, isActive: true },
-      orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }],
-    })
+    const faqs = await withTenant(business.id, (tx) =>
+      tx.faq.findMany({
+        where: { businessId: business.id, isActive: true },
+        orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }],
+      }),
+    )
 
     if (faqs.length > 0) {
       const grouped = new Map<string, { q: string; a: string }[]>()
