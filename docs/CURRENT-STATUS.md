@@ -1,43 +1,55 @@
 # Current status
 
-Last verified: 2026-12-04, against `main` at
-`641a293da643d61c00281af5b5995e728272ae64`; the latest reliability follow-up was verified at
-`0c63df4e9b7fe50763c044b6e44133aa650cd5b2`.
+Latest verified base: `main` at `5146be6cf490c8fb703db11b25581f36ed0b5686` (PR #134).
+The changes in this phase are validated at source revision
+`62823eb6d72fbc662a18134ea5b0233d86b51fea`; they are not yet production-verified.
 
-The reproducible Phase 0 results and initial environment limitations are recorded in
-[`BASELINE-2026-12-04.md`](BASELINE-2026-12-04.md), which is a historical snapshot against
-`34e539682210f38f9cdf2df37a73d0eed2059a23`. PR [#132](https://github.com/BridgeLine-Services/Main-Barber-Template-/pull/132)
-merged the JSON-LD security fix, and PR [#133](https://github.com/BridgeLine-Services/Main-Barber-Template-/pull/133)
-merged the dependency lockfile and initial workflow hardening.
+## Current phase: Parts 9, 15, 5/18, 11, 14 and 16
 
-## Verified follow-up
+- **Part 9 — reliability:** the owner dashboard now separates approval from execution and shows
+  repair state, check status, timestamps and a review link. The validated pull-request URL is
+  persisted in the existing result field; no migration was added. Repairs still cannot merge or
+  deploy automatically. The reliability dashboard test passes (71), and the program test passes
+  (104). A live GitHub repair run remains unverified.
+- **Part 15 — security:** the scoped review found a medium-risk trust-boundary issue in the
+  dependency repair workflow. The workflow now requires the repository default branch, verifies
+  the isolated branch is exactly the executor-created base commit before repository commands run,
+  and checks package scripts and file scope before tests. Adapter coverage passes (44) and the
+  security sweep passes (76). This was not an application-wide security review; authentication,
+  tenant boundaries, uploads, payments/webhooks and secrets still need a separate review.
+- **Parts 5/18 — tenant isolation:** organization reporting reads now use transaction-local shop
+  and organization context; scheduled report work is organization-scoped after global due-item
+  discovery. The generated adoption inventory falls from 71 to 69 filter-only files. The
+  tenant-operation ratchet and context tests pass. Production RLS remains disabled by design;
+  broader adoption, staging evidence and documented prerequisites are still outstanding.
+- **Part 11 — cron:** the Hobby-compatible schedule test passes (41). A live Vercel deployment
+  and execution history were not inspected.
+- **Part 14 — accessibility:** the static accessibility guard passes (44). Playwright/keyboard/
+  screen-reader verification remains incomplete because a production build cannot finish without
+  `DATABASE_URL`; the build compiles and typechecks before failing during page-data collection.
+- **Part 16 — client independence:** `npm run client:independence` passes. PR #134's GitHub CI
+  matrix passed solo, multi-barber and multi-location configurations, plus the client-copy build.
+  The full set of branding, pricing, hours, policy and content variations is not proven here; the
+  local configuration test needs `CLIENT_CONFIGURATION` and a disposable `DATABASE_URL`.
 
-- Both public JSON-LD script sinks use script-safe serialization. Rendered-output coverage passes
-  (`tests/seo-health.test.ts`: 66); the fix is on `main` through PR #132.
-- `package-lock.json` contains the available non-major `minimatch` security patch. Four high
-  advisories remain in the Prisma 6 toolchain and require evaluating a Prisma 7 major upgrade;
-  `npm audit --omit=dev` reports zero runtime advisories.
-- Dependency-repair follow-up (`src/lib/platform-reliability/github-repair-adapter.ts`,
-  `.github/workflows/repair-dependency-bump.yml`) validates the target package is already declared,
-  verifies no unexpected or untracked files changed, and opens a review-required PR only after the
-  isolated install, typecheck, lint, and `test:ci` workflow succeeds. The existing immutable action
-  pins and token boundaries remain in place. The adapter also rejects malformed dependency shapes.
-  A live GitHub workflow run remains unverified.
-- On follow-up revision `0c63df4`, `npm run typecheck`, `npm run architecture:check` (852 files),
-  `npm run test:architecture`, `npm run test:security-sweep` (74), the GitHub repair adapter test
-  (43), `npm run test:repair-executor` (20), `npm run test:reliability-program` (104), and targeted
-  ESLint pass.
-- Prior verified checks remain recorded for `npm run client:independence`, `npm run test:cron-plan`
-  (41), the accessibility guard (44), and the acceptance index (31).
-- The tenant-operation inventory currently measures 71 filter-only operations. Production RLS
-  remains disabled; the documented role, tenant-context, staging, pooling, restore, and approval
-  gates are not satisfied.
-- Database-backed organization, booking, backup failure-mode, full CI, and production-build
-  verification remain incomplete because `DATABASE_URL` is unavailable. No claim of production
-  acceptance is made.
+## Verification and remaining gates
 
-The remaining sections preserve the older `e610dc5` snapshot and are not current acceptance
-evidence.
+- Passed on this phase: `npm run typecheck`, `npm run lint`, `npm run architecture:check`
+  (852 source files), `npm run tenant:operations:check` (137 files, 869 operations, 69
+  filter-only files), cron plan (41), accessibility guard (44), tenant context (30), security
+  sweep (76), GitHub repair adapter (44), reliability dashboard (71), reliability program (104),
+  and client independence.
+- `npm run test:ci` and the organization dashboard data test stop when Prisma reports that
+  `DATABASE_URL` is missing. The production build compiles and typechecks, then cannot collect
+  page data for the same missing configuration. Do not treat these as passing database or build
+  checks.
+- No live GitHub Actions repair run, Vercel cron execution, production deployment, disposable
+  database run, or production RLS activation was performed. The RLS role split, staging, pooling,
+  restore and approval prerequisites remain unsatisfied.
+- PRs #132, #133 and #134 are merged.
+
+The remaining sections preserve an older `e610dc5` snapshot and are historical context, not
+current acceptance evidence.
 
 > **Historical snapshot:** The following status was recorded against `e610dc5`
 > and is superseded by the follow-up above. Its counts and feature claims
