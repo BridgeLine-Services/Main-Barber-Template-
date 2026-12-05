@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 55 | opens or joins a tenant transaction itself |
+| Calls a context helper | 60 | opens or joins a tenant transaction itself |
 | Threaded | 21 | takes a transaction client from its caller |
-| Filter only | 36 | filters by tenant, runs on the global client |
+| Filter only | 31 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -30,7 +30,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | --- | --- | --- |
 | `scripts/qa-gallery-states.mjs` | 14 | business, mediaAsset, websiteContent |
 | `src/app/(dashboard)/dashboard/growth/page.tsx` | 12 | appointment, barber, business, customer, marketingCampaign, +5 |
-| `src/components/customer/home/CustomerHomepage.tsx` | 11 | barber, beforeAfterPair, faq, mediaAsset, review, +1 |
 | `scripts/seed-portfolio-qa.ts` | 9 | barber, beforeAfterPair, business, mediaAsset, service |
 | `scripts/qa-featured-work.mjs` | 5 | business, websiteContent |
 | `scripts/qa-screens.mjs` | 5 | business, websiteContent |
@@ -39,11 +38,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/getting-started/page.tsx` | 5 | barber, business, service, user, websiteContent |
 | `src/lib/auth.ts` | 5 | auditLog, user |
 | `scripts/qa-dash.mjs` | 4 | websiteContent |
-| `src/app/(customer)/gallery/page.tsx` | 4 | mediaAsset, service, websiteContent |
-| `src/app/(customer)/services/page.tsx` | 4 | mediaAsset, service, websiteContent |
 | `src/app/(dashboard)/dashboard/before-after/page.tsx` | 4 | barber, beforeAfterPair, mediaAsset, service |
-| `src/app/(customer)/queue/[id]/page.tsx` | 3 | barber, waitlistEntry |
-| `src/app/(customer)/reviews/page.tsx` | 3 | review, websiteContent |
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | barber, service, user |
 | `src/app/(customer)/queue/page.tsx` | 2 | barber, service |
 | `src/app/(dashboard)/barber-mode/page.tsx` | 2 | appointment, business |
@@ -70,8 +65,12 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/app/(customer)/about/page.tsx` (helper)
 - `src/app/(customer)/barbers/page.tsx` (helper)
 - `src/app/(customer)/faq/page.tsx` (helper)
+- `src/app/(customer)/gallery/page.tsx` (helper)
 - `src/app/(customer)/layout.tsx` (helper)
 - `src/app/(customer)/page.tsx` (helper)
+- `src/app/(customer)/queue/[id]/page.tsx` (helper)
+- `src/app/(customer)/reviews/page.tsx` (helper)
+- `src/app/(customer)/services/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/appointments/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/ecommerce/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/marketing/page.tsx` (helper)
@@ -84,6 +83,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/app/(dashboard)/dashboard/seo-health/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/services/page.tsx` (helper)
 - `src/components/analytics/UtilisationSummary.tsx` (helper)
+- `src/components/customer/home/CustomerHomepage.tsx` (helper)
 - `src/lib/advanced-schedule.ts` (helper)
 - `src/lib/analytics.ts` (helper)
 - `src/lib/availability.ts` (helper)

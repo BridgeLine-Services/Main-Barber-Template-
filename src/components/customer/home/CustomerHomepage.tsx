@@ -1,6 +1,5 @@
 import Image from 'next/image'
 import { Fragment } from 'react'
-import { prisma } from '@/lib/prisma'
 import { getBarberNextAvailable } from '@/lib/availability'
 import { format, parseISO } from 'date-fns'
 import { formatDuration, formatPrice, getInitials } from '@/lib/utils'
@@ -39,6 +38,7 @@ import { ShopExperienceSection } from '@/components/customer/home/ShopExperience
 import type { BeforeAfterData } from '@/components/customer/BeforeAfterSlider'
 import type { Business, WebsiteContent } from '@prisma/client'
 import Link from 'next/link'
+import { withTenant } from '@/lib/tenant-context'
 
 /**
  * Shared customer homepage renderer — THE single source of truth for the
@@ -66,17 +66,22 @@ export async function CustomerHomepage({
   const isModuleEnabled = (id: HomeModuleId) => moduleFor(id)?.enabled ?? false
   const moduleSettings = (id: HomeModuleId) => moduleFor(id)?.settings
 
+  const {
+    barbers, services, reviews,
+    featuredRows, shopPhotoRows, beforeAfterPairRows,
+    faqRows, reviewStats, closingImageRow, servicePhotoByServiceId, pairAssetIds,
+  } = await withTenant(business.id, async (tx) => {
   const [barbers, services, reviews, servicePhotoRows] = await Promise.all([
-    prisma.barber.findMany({
+    tx.barber.findMany({
       where: { businessId: business.id, isActive: true },
       include: { reviews: { where: { isPublished: true }, select: { rating: true } } },
       orderBy: { order: 'asc' },
     }),
-    prisma.service.findMany({
+    tx.service.findMany({
       where: { businessId: business.id, isActive: true },
       orderBy: { order: 'asc' },
     }),
-    prisma.review.findMany({
+    tx.review.findMany({
       where: { businessId: business.id, isFeatured: true, isPublished: true },
       orderBy: { createdAt: 'desc' },
       take: content?.featuredReviewCount ?? 3,
@@ -84,7 +89,7 @@ export async function CustomerHomepage({
     // Real service photography for the image-led menu variant — only loaded
     // when that layout is actually selected (never fabricated placeholders).
     visual.serviceLayout === 'visual-menu'
-      ? prisma.mediaAsset.findMany({
+      ? tx.mediaAsset.findMany({
           where: { businessId: business.id, type: 'SERVICE_PHOTO', isPublished: true },
           orderBy: { sortOrder: 'asc' },
         })
@@ -98,7 +103,7 @@ export async function CustomerHomepage({
   // Module-dependent data — only loaded when the module is enabled.
   const [featuredRows, shopPhotoRows, beforeAfterPairRows, pairAssetIdRows] = await Promise.all([
     isModuleEnabled('featuredWork') || isModuleEnabled('socialGallery')
-      ? prisma.mediaAsset.findMany({
+      ? tx.mediaAsset.findMany({
           where: { businessId: business.id, type: { in: ['BARBER_PORTFOLIO', 'GALLERY'] }, isPublished: true },
           orderBy: { sortOrder: 'asc' },
           take: Math.max(
@@ -118,7 +123,7 @@ export async function CustomerHomepage({
         })
       : Promise.resolve([]),
     isModuleEnabled('shopExperience')
-      ? prisma.mediaAsset.findMany({
+      ? tx.mediaAsset.findMany({
           where: { businessId: business.id, type: 'SHOP_PHOTO', isPublished: true },
           orderBy: { sortOrder: 'asc' },
           take: moduleSettings('shopExperience')?.count ?? 4,
@@ -126,7 +131,7 @@ export async function CustomerHomepage({
         })
       : Promise.resolve([]),
     isModuleEnabled('beforeAfter')
-      ? prisma.beforeAfterPair.findMany({
+      ? tx.beforeAfterPair.findMany({
           where: { businessId: business.id, isPublished: true },
           orderBy: { sortOrder: 'asc' },
           take: moduleSettings('beforeAfter')?.count ?? 3,
@@ -142,7 +147,7 @@ export async function CustomerHomepage({
     // assets with the "Before & After" category chip. No new model: the
     // pairing already exists in the database.
     isModuleEnabled('featuredWork')
-      ? prisma.beforeAfterPair.findMany({
+      ? tx.beforeAfterPair.findMany({
           where: { businessId: business.id, isPublished: true },
           select: { beforeAssetId: true, afterAssetId: true },
         })
@@ -154,14 +159,14 @@ export async function CustomerHomepage({
   // Module-dependent data — only loaded when the module is enabled.
   const [faqRows, reviewStats, closingImageRow] = await Promise.all([
     isModuleEnabled('faq')
-      ? prisma.faq.findMany({
+      ? tx.faq.findMany({
           where: { businessId: business.id, isActive: true },
           orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }],
           take: moduleSettings('faq')?.count ?? 6,
         })
       : Promise.resolve([]),
     isModuleEnabled('reviews')
-      ? prisma.review.aggregate({
+      ? tx.review.aggregate({
           where: { businessId: business.id, isPublished: true },
           _avg: { rating: true },
           _count: { _all: true },
@@ -170,13 +175,20 @@ export async function CustomerHomepage({
     // Strongest available image for the closing CTA — the hero photo first,
     // then one published portfolio/shop photo. Never a stock image.
     isModuleEnabled('finalCta') && !content?.heroImageUrl
-      ? prisma.mediaAsset.findFirst({
+      ? tx.mediaAsset.findFirst({
           where: { businessId: business.id, isPublished: true, type: { in: ['BARBER_PORTFOLIO', 'GALLERY', 'SHOP_PHOTO'] } },
           orderBy: { sortOrder: 'asc' },
           select: { url: true, altText: true, focalX: true, focalY: true },
         })
       : Promise.resolve(null),
   ])
+  return {
+    barbers, services, reviews,
+    featuredRows, shopPhotoRows, beforeAfterPairRows,
+    faqRows, reviewStats, closingImageRow, servicePhotoByServiceId, pairAssetIds,
+  }
+  })
+
 
   const closingImage = content?.heroImageUrl
     ? { url: content.heroImageUrl, altText: `Inside ${business?.name}`, focalX: null, focalY: null }

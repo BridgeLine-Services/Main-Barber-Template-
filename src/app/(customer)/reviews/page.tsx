@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { visualConfigFromContent } from '@/lib/visual-config'
 import { resolveBusiness } from '@/lib/tenant'
+import { withTenant } from '@/lib/tenant-context'
 import { isFeatureEnabledForBusiness } from '@/lib/features'
 import { formatFullDate } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -32,10 +33,12 @@ export default async function ReviewsPage() {
       // Feature gate: the toggle must hide published reviews from the public site,
       // not just the dashboard. Records are untouched; only presentation stops.
       if (await isFeatureEnabledForBusiness(business.id, 'reviews')) {
-        reviews = await prisma.review.findMany({
-          where: { businessId: business.id, isPublished: true },
-          orderBy: { createdAt: 'desc' },
-        })
+        reviews = await withTenant(business.id, (tx) =>
+          tx.review.findMany({
+            where: { businessId: business.id, isPublished: true },
+            orderBy: { createdAt: 'desc' },
+          }),
+        )
       }
     }
   } catch (error) {
@@ -45,7 +48,9 @@ export default async function ReviewsPage() {
   // Tenant visual identity (published snapshot → review presentation).
   // Same resolution path as every other customer page.
   const rawContent = business
-    ? await prisma.websiteContent.findUnique({ where: { businessId: business.id } }).catch(() => null)
+    ? await withTenant(business.id, (tx) =>
+        tx.websiteContent.findUnique({ where: { businessId: business.id } }),
+      ).catch(() => null)
     : null
   const content = rawContent?.publishedContent
     ? { ...rawContent, ...(rawContent.publishedContent as Record<string, unknown>) }

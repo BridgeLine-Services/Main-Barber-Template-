@@ -3,7 +3,7 @@ import { generatePageMetadata } from '@/lib/generate-page-metadata'
 import { Images } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { resolveBusiness } from '@/lib/tenant'
-import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { Section, SectionHeading } from '@/components/customer/Section'
 import { BookButton } from '@/components/customer/Cta'
 import { Reveal } from '@/components/motion/reveal'
@@ -38,9 +38,9 @@ export default async function GalleryPage(
   }
 
   // Tenant visual identity (published snapshot → composition).
-  const rawContent = await prisma.websiteContent.findUnique({
-    where: { businessId: business.id },
-  }).catch(() => null)
+  const rawContent = await withTenant(business.id, (tx) =>
+    tx.websiteContent.findUnique({ where: { businessId: business.id } }),
+  ).catch(() => null)
   const content = rawContent?.publishedContent
     ? { ...rawContent, ...(rawContent.publishedContent as Record<string, unknown>) }
     : rawContent
@@ -51,10 +51,12 @@ export default async function GalleryPage(
   // service-linked portfolio work across the shop's barbers.
   const serviceId = searchParams?.service
   if (serviceId) {
-    const service = await prisma.service.findFirst({
-      where: { id: serviceId, businessId: business.id, isActive: true },
-      select: { id: true, name: true, description: true },
-    }).catch(() => null)
+    const service = await withTenant(business.id, (tx) =>
+      tx.service.findFirst({
+        where: { id: serviceId, businessId: business.id, isActive: true },
+        select: { id: true, name: true, description: true },
+      }),
+    ).catch(() => null)
 
     if (!service) {
       return (
@@ -67,7 +69,7 @@ export default async function GalleryPage(
       )
     }
 
-    const examples = await prisma.mediaAsset.findMany({
+    const examples = await withTenant(business.id, (tx) => tx.mediaAsset.findMany({
       where: {
         businessId: business.id,
         isPublished: true,
@@ -78,7 +80,7 @@ export default async function GalleryPage(
       include: { barber: { select: { id: true, name: true, slug: true } }, service: { select: { id: true, name: true } } },
       orderBy: { sortOrder: 'asc' },
       take: 48, // keep the payload light — no huge image sets by default
-    }).catch(() => [])
+    })).catch(() => [])
 
     return (
       <Section className="pt-12 lg:pt-20">
@@ -126,14 +128,14 @@ export default async function GalleryPage(
   }
 
   // ── Default shop gallery ──────────────────────────────────────────────────
-  const images = await prisma.mediaAsset.findMany({
+  const images = await withTenant(business.id, (tx) => tx.mediaAsset.findMany({
     where: { businessId: business.id, type: 'GALLERY', isPublished: true, barberId: null },
     include: {
       barber: { select: { id: true, name: true, slug: true } },
       service: { select: { id: true, name: true } },
     },
     orderBy: { sortOrder: 'asc' },
-  }).catch(() => [])
+  })).catch(() => [])
 
   return (
     <Section className="pt-12 lg:pt-20">

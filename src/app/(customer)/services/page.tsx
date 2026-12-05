@@ -2,10 +2,10 @@ export const dynamic = 'force-dynamic'
 import { generatePageMetadata } from '@/lib/generate-page-metadata'
 
 import type { Metadata } from 'next'
-import { prisma } from '@/lib/prisma'
 import { formatDuration, formatPrice } from '@/lib/utils'
 import { PAYMENT_DISCLAIMER } from '@/lib/constants'
 import { resolveBusiness } from '@/lib/tenant'
+import { withTenant } from '@/lib/tenant-context'
 import { visualConfigFromContent } from '@/lib/visual-config'
 import { Clock, CreditCard, Images } from 'lucide-react'
 import Image from 'next/image'
@@ -36,15 +36,17 @@ export default async function ServicesPage() {
     )
   }
 
-  const services = await prisma.service.findMany({
-    where: { businessId: business.id, isActive: true },
-    orderBy: { order: 'asc' },
-  })
+  const services = await withTenant(business.id, (tx) =>
+    tx.service.findMany({
+      where: { businessId: business.id, isActive: true },
+      orderBy: { order: 'asc' },
+    }),
+  )
 
   // Tenant visual identity (published snapshot; draft→publish→render).
-  const rawContent = await prisma.websiteContent.findUnique({
-    where: { businessId: business.id },
-  }).catch(() => null)
+  const rawContent = await withTenant(business.id, (tx) =>
+    tx.websiteContent.findUnique({ where: { businessId: business.id } }),
+  ).catch(() => null)
   const content = rawContent?.publishedContent
     ? { ...rawContent, ...(rawContent.publishedContent as Record<string, unknown>) }
     : rawContent
@@ -53,12 +55,14 @@ export default async function ServicesPage() {
   // Real service photography for the image-led menu variant (loaded only
   // when that layout is selected).
   const [servicePhotoRows] = visual.serviceLayout === 'visual-menu'
-    ? await Promise.all([
-        prisma.mediaAsset.findMany({
-          where: { businessId: business.id, type: 'SERVICE_PHOTO', isPublished: true },
-          orderBy: { sortOrder: 'asc' },
-        }),
-      ])
+    ? await withTenant(business.id, (tx) =>
+        Promise.all([
+          tx.mediaAsset.findMany({
+            where: { businessId: business.id, type: 'SERVICE_PHOTO', isPublished: true },
+            orderBy: { sortOrder: 'asc' },
+          }),
+        ]),
+      )
     : [[]]
   const servicePhotoByServiceId = new Map(
     (servicePhotoRows as { id: string; serviceId: string | null; url: string; altText: string | null }[])
@@ -69,7 +73,7 @@ export default async function ServicesPage() {
   // Service-linked portfolio work (barber portfolio + service photos that
   // the business has published and linked to a service) — used for the
   // "See examples of this service" connection.
-  const portfolioCounts = await prisma.mediaAsset.groupBy({
+  const portfolioCounts = await withTenant(business.id, (tx) => tx.mediaAsset.groupBy({
     by: ['serviceId'],
     where: {
       businessId: business.id,
@@ -79,8 +83,9 @@ export default async function ServicesPage() {
       // only count work by active barbers for honest examples
       OR: [{ barberId: null }, { barber: { isActive: true } }],
     },
-    _count: { id: true },
-  }).catch(() => [])
+      _count: { id: true },
+    }),
+  ).catch(() => [])
   const examplesByService = new Map(
     portfolioCounts
       .filter((row) => row.serviceId)
