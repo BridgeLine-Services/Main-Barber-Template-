@@ -14,6 +14,7 @@ import { resolvePublicBusiness } from '@/lib/tenant'
 import { resolvePaymentProvider } from '@/lib/payments'
 import { getGiftCardSettings, sellGiftCard } from '@/lib/gift-cards'
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 // Addresses longer than 254 characters are invalid by RFC, and the cap also
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
     }
 
     const amount = Math.round(body.amount * 100) / 100
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await withTenant(business.id, async (tx) => {
       const charge = await provider.createCharge(
         { businessId: business.id, tx },
         {
@@ -81,13 +82,13 @@ export async function POST(request: Request) {
         businessId: business.id,
         amount,
         type: 'DIGITAL',
+        tx,
         purchaserName: body.purchaserName!.trim(),
         purchaserEmail: body.purchaserEmail?.trim() ?? null,
         recipientName: body.recipientName?.trim() ?? null,
         recipientEmail: body.recipientEmail?.trim() ?? null,
         message: body.message?.trim() ?? null,
         purchasePaymentId: charge.payment.id,
-        tx,
       })
       const clientSecret = (charge.payment.metadata as Record<string, unknown> | null)?.clientSecret as string | undefined
       return { giftCardId: giftCard.id, code: giftCard.code, amount, clientSecret }

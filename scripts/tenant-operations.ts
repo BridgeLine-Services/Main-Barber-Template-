@@ -32,11 +32,11 @@ const OUT = resolve(ROOT, 'docs/TENANT-OPERATIONS.md')
 /** Files scanned: everything that is not an API route (routes have their own inventory). */
 const SOURCE_ROOTS = ['src', 'scripts']
 
-const OPERATION = /\b(?:prisma|tx|client)\s*\.\s*(\w+)\s*\.\s*(findMany|findFirst|findUnique|findUniqueOrThrow|findFirstOrThrow|count|aggregate|groupBy|create|createMany|update|updateMany|upsert|delete|deleteMany)\b/g
+const OPERATION = /\b(?:prisma|tx|ctx\.tx|client)\s*\.\s*(\w+)\s*\.\s*(findMany|findFirst|findUnique|findUniqueOrThrow|findFirstOrThrow|count|aggregate|groupBy|create|createMany|update|updateMany|upsert|delete|deleteMany)\b/g
 const RAW_SQL = /\$(?:queryRaw|executeRaw|queryRawUnsafe|executeRawUnsafe)\b/g
 const WHERE_TENANT = /where:\s*\{[^}]*\b(?:businessId|organizationId)\b|\bwhere\w*\s*(?::\s*[\w.<>, ]+)?\s*=\s*\{[^}]*\b(?:businessId|organizationId)\b/
 const WRITE_TENANT = /data:\s*\{[^}]*\b(?:businessId|organizationId)\b/
-const TRANSACTION_CLIENT = /\btx\s*\.\s*\w+\s*\./
+const TRANSACTION_CLIENT = /\b(?:tx|ctx\.tx)\s*\.\s*\w+\s*\./
 const TENANT_PARAMETER = /(?:businessId|organizationId)\s*:\s*(?:string|\s*string\s*\|)|tx\s*:\s*Prisma\.TransactionClient/
 const CONTEXT_HELPER = /\bwith(?:Tenant|TenantScope|TenantAndOrganization|Organization)\s*\(/
 
@@ -105,8 +105,8 @@ export function classifySource(path: string, body: string): FileReport {
   const total = operations.length + rawSql
 
   let classification: FileReport['classification']
-  if (WHERE_TENANT.test(body) || WRITE_TENANT.test(body)) classification = 'scoped'
-  else if (TRANSACTION_CLIENT.test(body) || TENANT_PARAMETER.test(body)) classification = 'contextual'
+  if (TRANSACTION_CLIENT.test(body) || TENANT_PARAMETER.test(body)) classification = 'contextual'
+  else if (WHERE_TENANT.test(body) || WRITE_TENANT.test(body)) classification = 'scoped'
   else if (REVIEWED_GLOBAL[path]) classification = 'reviewed-global'
   else classification = 'unreviewed'
 

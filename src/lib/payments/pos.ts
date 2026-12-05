@@ -428,7 +428,7 @@ export async function chargeFee(opts: {
   const provider = opts.online
     ? resolvePaymentProvider({ paymentInPerson: false })
     : resolvePaymentProvider({ paymentInPerson: true })
-  const result = await prisma.$transaction(async (tx) =>
+  const result = await withTenant(opts.businessId, async (tx) =>
     provider.createCharge(
       { businessId: opts.businessId, tx },
       {

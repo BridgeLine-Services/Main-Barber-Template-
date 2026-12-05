@@ -16,8 +16,8 @@ about the transaction, not just about the filter.
 | State | Files | Meaning |
 | --- | --- | --- |
 | Calls a context helper | 40 | opens or joins a tenant transaction itself |
-| Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 71 | filters by tenant, runs on the global client |
+| Threaded | 24 | takes a transaction client from its caller |
+| Filter only | 48 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -28,42 +28,22 @@ when a file is added to it without a decision, so it can only shrink by design.
 
 | File | Operations | Models |
 | --- | --- | --- |
-| `src/lib/organization/report-query.ts` | 14 | appointment, barber, businessExpense, businessExpenseSettings, commissionEntry, +5 |
-| `src/lib/payments/providers/stripe.ts` | 9 | payment |
-| `src/lib/payments/providers/in-person.ts` | 7 | payment |
-| `src/lib/organization/scheduled-report.ts` | 4 | organizationConfigAudit, organizationLocation, organizationReportingConfiguration |
-| `src/components/analytics/UtilisationSummary.tsx` | 3 | appointment, membership, schedule |
 | `src/app/(dashboard)/dashboard/ecommerce/page.tsx` | 1 | product |
-| `src/lib/organization/location-service.ts` | 27 | appointment, barber, business, commissionEntry, customer, +7 |
-| `src/lib/organization/employee-groups.ts` | 20 | organizationConfigAudit, organizationEmployeeGroup, organizationEmployeeGroupMember, organizationLocation, organizationMember, +2 |
-| `src/lib/organization/invitations.ts` | 17 | auditLog, notificationLog, organizationInvitation, organizationMember, user |
-| `src/lib/provision-business.ts` | 15 | barber, barberService, business, schedule, service, +1 |
 | `scripts/qa-gallery-states.mjs` | 14 | business, mediaAsset, websiteContent |
 | `src/app/(dashboard)/dashboard/growth/page.tsx` | 12 | appointment, barber, business, customer, marketingCampaign, +5 |
-| `src/lib/organization/announcement-delivery.ts` | 12 | business, organizationAnnouncement, organizationAnnouncementRead, organizationConfigAudit, organizationLocation, +1 |
-| `src/lib/organization/assignment-service.ts` | 12 | organizationConfigAudit, organizationLocation, staffLocationAssignment, user |
-| `src/lib/organization/franchise-ownership.ts` | 12 | organizationConfigAudit, organizationLocation, organizationMember, staffLocationAssignment |
 | `src/components/customer/home/CustomerHomepage.tsx` | 11 | barber, beforeAfterPair, faq, mediaAsset, review, +1 |
-| `src/lib/organization/staff-sms-consent.ts` | 10 | organizationLocation, organizationMember, staffLocationAssignment, staffSmsConsent, user |
 | `scripts/seed-portfolio-qa.ts` | 9 | barber, beforeAfterPair, business, mediaAsset, service |
-| `src/app/(dashboard)/dashboard/growth/performance/page.tsx` | 8 | appointment, barber, commissionEntry, commissionSettings, payment, +2 |
-| `src/app/(dashboard)/dashboard/organization/structure/page.tsx` | 8 | organizationAnnouncement, organizationBrandSettings, organizationLocation, organizationServicePriceException, organizationServiceTemplate, +2 |
-| `src/app/platform/actions.ts` | 8 | business, user |
 | `src/app/(dashboard)/dashboard/seo-health/page.tsx` | 6 | barber, business, businessSEO, mediaAsset, service, +1 |
-| `src/lib/organization/brand-settings-service.ts` | 6 | organizationBrandSettings, organizationConfigAudit, organizationLocation |
 | `scripts/qa-featured-work.mjs` | 5 | business, websiteContent |
 | `scripts/qa-screens.mjs` | 5 | business, websiteContent |
 | `scripts/qa-team-chips.mjs` | 5 | business, websiteContent |
 | `src/app/(customer)/barbers/[slug]/page.tsx` | 5 | barber, beforeAfterPair, review, websiteContent |
 | `src/app/(dashboard)/dashboard/getting-started/page.tsx` | 5 | barber, business, service, user, websiteContent |
-| `src/app/(dashboard)/dashboard/my-numbers/page.tsx` | 5 | appointment, barber, service |
 | `src/lib/auth.ts` | 5 | auditLog, user |
-| `src/lib/recurring.ts` | 5 | auditLog, blockedTime, business, businessClosure, schedule |
 | `scripts/qa-dash.mjs` | 4 | websiteContent |
 | `src/app/(customer)/gallery/page.tsx` | 4 | mediaAsset, service, websiteContent |
 | `src/app/(customer)/services/page.tsx` | 4 | mediaAsset, service, websiteContent |
 | `src/app/(dashboard)/dashboard/before-after/page.tsx` | 4 | barber, beforeAfterPair, mediaAsset, service |
-| `src/lib/organization/announcement-channels.ts` | 4 | business, organizationMember, staffLocationAssignment, user |
 | `src/app/(customer)/queue/[id]/page.tsx` | 3 | barber, waitlistEntry |
 | `src/app/(customer)/reviews/page.tsx` | 3 | review, websiteContent |
 | `src/app/(dashboard)/dashboard/marketing/page.tsx` | 3 | barber, marketingCampaign, service |
@@ -86,10 +66,7 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/reviews/page.tsx` | 2 | barber, review |
 | `src/app/(dashboard)/dashboard/services/page.tsx` | 2 | barber, service |
 | `src/app/(dashboard)/dashboard/website-preview/page.tsx` | 2 | business, websiteContent |
-| `src/app/unsubscribe/route.ts` | 2 | business, customer |
 | `src/components/customer/ShopStatus.tsx` | 2 | barber, waitlistEntry |
-| `src/lib/auth-helpers.ts` | 2 | auditLog, user |
-| `src/lib/website-content.ts` | 2 | websiteContent |
 | `src/app/(customer)/about/page.tsx` | 1 | barber |
 | `src/app/(customer)/faq/page.tsx` | 1 | faq |
 | `src/app/(dashboard)/dashboard/barbers/page.tsx` | 1 | barber |
@@ -142,4 +119,27 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/tenant-context.ts` (helper)
 - `src/lib/tenant.ts` (helper)
 - `src/lib/time-clock.ts` (helper)
+- `src/app/(dashboard)/dashboard/growth/performance/page.tsx` (threaded)
+- `src/app/(dashboard)/dashboard/my-numbers/page.tsx` (threaded)
+- `src/app/(dashboard)/dashboard/organization/structure/page.tsx` (threaded)
+- `src/app/platform/actions.ts` (threaded)
+- `src/app/unsubscribe/route.ts` (threaded)
+- `src/components/analytics/UtilisationSummary.tsx` (threaded)
+- `src/lib/auth-helpers.ts` (threaded)
 - `src/lib/notifications.ts` (threaded)
+- `src/lib/organization/announcement-channels.ts` (threaded)
+- `src/lib/organization/announcement-delivery.ts` (threaded)
+- `src/lib/organization/assignment-service.ts` (threaded)
+- `src/lib/organization/brand-settings-service.ts` (threaded)
+- `src/lib/organization/employee-groups.ts` (threaded)
+- `src/lib/organization/franchise-ownership.ts` (threaded)
+- `src/lib/organization/invitations.ts` (threaded)
+- `src/lib/organization/location-service.ts` (threaded)
+- `src/lib/organization/report-query.ts` (threaded)
+- `src/lib/organization/scheduled-report.ts` (threaded)
+- `src/lib/organization/staff-sms-consent.ts` (threaded)
+- `src/lib/payments/providers/in-person.ts` (threaded)
+- `src/lib/payments/providers/stripe.ts` (threaded)
+- `src/lib/provision-business.ts` (threaded)
+- `src/lib/recurring.ts` (threaded)
+- `src/lib/website-content.ts` (threaded)

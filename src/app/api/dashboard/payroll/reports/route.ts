@@ -24,14 +24,16 @@ import { z } from 'zod'
 import { handleApiError } from '@/lib/api-errors'
 import { requireOwner, logAudit, toAuditJson } from '@/lib/auth-helpers'
 import { getPayrollSettings, createPayrollReport, PayrollError } from '@/lib/payroll'
+import { parseCalendarDateOnly } from '@/lib/validation'
 
-const dateKey = z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).refine((value) => {
-  const date = new Date(`${value}T00:00:00.000Z`)
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
-}, 'Must be a real calendar date')
-const createReportSchema = z.union([
+export const dateKey = z.string().refine((value) => parseCalendarDateOnly(value) !== null, 'Must be a real YYYY-MM-DD calendar date')
+export const createReportSchema = z.union([
   z.object({ anchor: dateKey }).strict(),
-  z.object({ from: dateKey, to: dateKey }).strict(),
+  z.object({ from: dateKey, to: dateKey }).strict().refine((value) => {
+    const from = parseCalendarDateOnly(value.from)
+    const to = parseCalendarDateOnly(value.to)
+    return from !== null && to !== null && from < to
+  }, 'Period start must be before end'),
 ])
 
 export async function GET() {

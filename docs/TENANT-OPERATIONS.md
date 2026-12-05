@@ -20,8 +20,8 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | --- | --- |
 | Files performing database operations | 137 |
 | Operations (Prisma calls and raw SQL) | 869 |
-| Scoped: a tenant key appears in a where clause or a write | 110 |
-| Contextual: takes a tenant id or a transaction client from its caller | 2 |
+| Scoped: a tenant key appears in a where clause or a write | 48 |
+| Contextual: takes a tenant id or a transaction client from its caller | 64 |
 | Global by review, with a recorded justification | 25 |
 | Unreviewed | 0 |
 
@@ -59,7 +59,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(customer)/reviews/page.tsx` | 3 | 0 | review, websiteContent | scoped |
 | `src/app/(customer)/services/page.tsx` | 4 | 0 | mediaAsset, service, websiteContent | scoped |
 | `src/app/(dashboard)/barber-mode/page.tsx` | 2 | 0 | appointment, business | scoped |
-| `src/app/(dashboard)/dashboard/appointments/page.tsx` | 2 | 0 | appointment, barber | scoped |
+| `src/app/(dashboard)/dashboard/appointments/page.tsx` | 2 | 0 | appointment, barber | contextual |
 | `src/app/(dashboard)/dashboard/barbers/page.tsx` | 1 | 0 | barber | scoped |
 | `src/app/(dashboard)/dashboard/before-after/page.tsx` | 4 | 0 | barber, beforeAfterPair, mediaAsset, service | scoped |
 | `src/app/(dashboard)/dashboard/brand-setup/page.tsx` | 2 | 0 | user, websiteContent | scoped |
@@ -71,22 +71,22 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(dashboard)/dashboard/factory-status/page.tsx` | 1 | 0 | user | global (reviewed) |
 | `src/app/(dashboard)/dashboard/getting-started/page.tsx` | 5 | 0 | barber, business, service, user, +1 | scoped |
 | `src/app/(dashboard)/dashboard/growth/page.tsx` | 12 | 0 | appointment, barber, business, customer, +6 | scoped |
-| `src/app/(dashboard)/dashboard/growth/performance/page.tsx` | 8 | 0 | appointment, barber, commissionEntry, commissionSettings, +3 | scoped |
+| `src/app/(dashboard)/dashboard/growth/performance/page.tsx` | 8 | 0 | appointment, barber, commissionEntry, commissionSettings, +3 | contextual |
 | `src/app/(dashboard)/dashboard/inventory/page.tsx` | 2 | 0 | barber, inventoryItem | scoped |
 | `src/app/(dashboard)/dashboard/layout.tsx` | 2 | 0 | business, user | scoped |
 | `src/app/(dashboard)/dashboard/loyalty/page.tsx` | 2 | 0 | businessRewardProgram | scoped |
 | `src/app/(dashboard)/dashboard/marketing/page.tsx` | 3 | 0 | barber, marketingCampaign, service | scoped |
-| `src/app/(dashboard)/dashboard/my-numbers/page.tsx` | 5 | 0 | appointment, barber, service | scoped |
+| `src/app/(dashboard)/dashboard/my-numbers/page.tsx` | 5 | 0 | appointment, barber, service | contextual |
 | `src/app/(dashboard)/dashboard/no-shows/page.tsx` | 3 | 0 | appointment, noShowPolicy | scoped |
 | `src/app/(dashboard)/dashboard/organization/announcements/page.tsx` | 2 | 0 | business, organizationLocation | scoped |
 | `src/app/(dashboard)/dashboard/organization/assignments/page.tsx` | 2 | 0 | organizationMember, user | scoped |
-| `src/app/(dashboard)/dashboard/organization/franchise-agreements/page.tsx` | 2 | 0 | franchiseAgreement, organizationLocation | scoped |
+| `src/app/(dashboard)/dashboard/organization/franchise-agreements/page.tsx` | 2 | 0 | franchiseAgreement, organizationLocation | contextual |
 | `src/app/(dashboard)/dashboard/organization/people/page.tsx` | 2 | 0 | organizationMember, user | scoped |
 | `src/app/(dashboard)/dashboard/organization/regions/page.tsx` | 2 | 0 | organizationMember, user | scoped |
-| `src/app/(dashboard)/dashboard/organization/structure/page.tsx` | 8 | 0 | organizationAnnouncement, organizationBrandSettings, organizationLocation, organizationServicePriceException, +3 | scoped |
-| `src/app/(dashboard)/dashboard/page.tsx` | 2 | 0 | appointment, business | scoped |
+| `src/app/(dashboard)/dashboard/organization/structure/page.tsx` | 8 | 0 | organizationAnnouncement, organizationBrandSettings, organizationLocation, organizationServicePriceException, +3 | contextual |
+| `src/app/(dashboard)/dashboard/page.tsx` | 2 | 0 | appointment, business | contextual |
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | 0 | barber, service, user | scoped |
-| `src/app/(dashboard)/dashboard/reliability/page.tsx` | 4 | 0 | backupRun, maintenanceAction, restoreDrill | scoped |
+| `src/app/(dashboard)/dashboard/reliability/page.tsx` | 4 | 0 | backupRun, maintenanceAction, restoreDrill | contextual |
 | `src/app/(dashboard)/dashboard/reviews/page.tsx` | 2 | 0 | barber, review | scoped |
 | `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | 0 | barber, blockedTime, schedule | scoped |
 | `src/app/(dashboard)/dashboard/seo-health/page.tsx` | 6 | 0 | barber, business, businessSEO, mediaAsset, +2 | scoped |
@@ -96,76 +96,76 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(dashboard)/dashboard/website-navigation/page.tsx` | 1 | 0 | websiteContent | scoped |
 | `src/app/(dashboard)/dashboard/website-preview/page.tsx` | 2 | 0 | business, websiteContent | scoped |
 | `src/app/login/page.tsx` | 1 | 0 | user | global (reviewed) |
-| `src/app/platform/actions.ts` | 8 | 0 | business, user | scoped |
+| `src/app/platform/actions.ts` | 8 | 0 | business, user | contextual |
 | `src/app/platform/page.tsx` | 2 | 0 | business, user | global (reviewed) |
-| `src/app/unsubscribe/route.ts` | 2 | 0 | business, customer | scoped |
-| `src/components/analytics/UtilisationSummary.tsx` | 3 | 0 | appointment, membership, schedule | scoped |
+| `src/app/unsubscribe/route.ts` | 2 | 0 | business, customer | contextual |
+| `src/components/analytics/UtilisationSummary.tsx` | 3 | 0 | appointment, membership, schedule | contextual |
 | `src/components/customer/home/CustomerHomepage.tsx` | 11 | 0 | barber, beforeAfterPair, faq, mediaAsset, +2 | scoped |
 | `src/components/customer/ShopStatus.tsx` | 2 | 0 | barber, waitlistEntry | scoped |
-| `src/lib/advanced-schedule.ts` | 3 | 0 | business | scoped |
-| `src/lib/analytics.ts` | 18 | 0 | appointment, business, customer, payment | scoped |
-| `src/lib/auth-helpers.ts` | 2 | 0 | auditLog, user | scoped |
+| `src/lib/advanced-schedule.ts` | 3 | 0 | business | contextual |
+| `src/lib/analytics.ts` | 18 | 0 | appointment, business, customer, payment | contextual |
+| `src/lib/auth-helpers.ts` | 2 | 0 | auditLog, user | contextual |
 | `src/lib/auth.ts` | 5 | 0 | auditLog, user | scoped |
-| `src/lib/availability.ts` | 42 | 4 | appointment, appointmentIntakeResponse, auditLog, availabilityOverride, +11 | scoped |
-| `src/lib/business.ts` | 1 | 0 | business | scoped |
-| `src/lib/cancellation-fill.ts` | 7 | 0 | appointment, business, waitlistEntry | scoped |
-| `src/lib/commissions.ts` | 24 | 0 | appointment, barber, barberCommissionParticipation, commissionEntry, +3 | scoped |
-| `src/lib/customer-intelligence.ts` | 3 | 0 | appointment, service | scoped |
-| `src/lib/customer-link.ts` | 4 | 0 | auditLog, customer, user | scoped |
-| `src/lib/daily-operations.ts` | 7 | 0 | appointment, availabilityOverride, barber, barberService, +3 | scoped |
-| `src/lib/ecommerce.ts` | 26 | 0 | business, ecommerceSettings, orderItem, payment, +2 | scoped |
-| `src/lib/features.ts` | 1 | 0 | business | scoped |
+| `src/lib/availability.ts` | 42 | 4 | appointment, appointmentIntakeResponse, auditLog, availabilityOverride, +11 | contextual |
+| `src/lib/business.ts` | 1 | 0 | business | contextual |
+| `src/lib/cancellation-fill.ts` | 7 | 0 | appointment, business, waitlistEntry | contextual |
+| `src/lib/commissions.ts` | 24 | 0 | appointment, barber, barberCommissionParticipation, commissionEntry, +3 | contextual |
+| `src/lib/customer-intelligence.ts` | 3 | 0 | appointment, service | contextual |
+| `src/lib/customer-link.ts` | 4 | 0 | auditLog, customer, user | contextual |
+| `src/lib/daily-operations.ts` | 7 | 0 | appointment, availabilityOverride, barber, barberService, +3 | contextual |
+| `src/lib/ecommerce.ts` | 26 | 0 | business, ecommerceSettings, orderItem, payment, +2 | contextual |
+| `src/lib/features.ts` | 1 | 0 | business | contextual |
 | `src/lib/generate-page-metadata.ts` | 1 | 0 | businessSEO | scoped |
-| `src/lib/gift-cards.ts` | 34 | 0 | business, giftCard, giftCardSettings, giftCardTransaction, +1 | scoped |
-| `src/lib/google-business.ts` | 3 | 0 | business, review | scoped |
-| `src/lib/growth/referral-booking.ts` | 2 | 0 | referralCode, referralProgram | scoped |
-| `src/lib/growth/referral-ledger.ts` | 13 | 0 | appointment, referralAttribution, referralReward, referralRewardEvent | scoped |
-| `src/lib/growth/stage-store.ts` | 2 | 0 | business | scoped |
+| `src/lib/gift-cards.ts` | 34 | 0 | business, giftCard, giftCardSettings, giftCardTransaction, +1 | contextual |
+| `src/lib/google-business.ts` | 3 | 0 | business, review | contextual |
+| `src/lib/growth/referral-booking.ts` | 2 | 0 | referralCode, referralProgram | contextual |
+| `src/lib/growth/referral-ledger.ts` | 13 | 0 | appointment, referralAttribution, referralReward, referralRewardEvent | contextual |
+| `src/lib/growth/stage-store.ts` | 2 | 0 | business | contextual |
 | `src/lib/health.ts` | 1 | 1 | backupRun | global (reviewed) |
-| `src/lib/inventory.ts` | 6 | 0 | inventoryItem | scoped |
-| `src/lib/loyalty.ts` | 2 | 0 | appointment, business | scoped |
-| `src/lib/marketing.ts` | 10 | 0 | auditLog, barber, business, customer, +3 | scoped |
-| `src/lib/memberships.ts` | 38 | 0 | customer, membership, membershipPlan, membershipSettings, +2 | scoped |
-| `src/lib/multi-location.ts` | 5 | 0 | appointment, barber, business, customer, +1 | scoped |
+| `src/lib/inventory.ts` | 6 | 0 | inventoryItem | contextual |
+| `src/lib/loyalty.ts` | 2 | 0 | appointment, business | contextual |
+| `src/lib/marketing.ts` | 10 | 0 | auditLog, barber, business, customer, +3 | contextual |
+| `src/lib/memberships.ts` | 38 | 0 | customer, membership, membershipPlan, membershipSettings, +2 | contextual |
+| `src/lib/multi-location.ts` | 5 | 0 | appointment, barber, business, customer, +1 | contextual |
 | `src/lib/notification-worker.ts` | 23 | 0 | business, notificationLog, organizationConfigAudit, organizationReportingConfiguration | global (reviewed) |
 | `src/lib/notifications.ts` | 1 | 0 | notificationLog | contextual |
-| `src/lib/onboarding.ts` | 6 | 0 | barber, business, service, user | scoped |
-| `src/lib/organization/announcement-channels.ts` | 4 | 0 | business, organizationMember, staffLocationAssignment, user | scoped |
-| `src/lib/organization/announcement-delivery.ts` | 12 | 0 | business, organizationAnnouncement, organizationAnnouncementRead, organizationConfigAudit, +2 | scoped |
-| `src/lib/organization/assignment-service.ts` | 12 | 0 | organizationConfigAudit, organizationLocation, staffLocationAssignment, user | scoped |
-| `src/lib/organization/brand-settings-service.ts` | 6 | 0 | organizationBrandSettings, organizationConfigAudit, organizationLocation | scoped |
-| `src/lib/organization/employee-groups.ts` | 20 | 0 | organizationConfigAudit, organizationEmployeeGroup, organizationEmployeeGroupMember, organizationLocation, +3 | scoped |
-| `src/lib/organization/franchise-ownership.ts` | 12 | 0 | organizationConfigAudit, organizationLocation, organizationMember, staffLocationAssignment | scoped |
+| `src/lib/onboarding.ts` | 6 | 0 | barber, business, service, user | contextual |
+| `src/lib/organization/announcement-channels.ts` | 4 | 0 | business, organizationMember, staffLocationAssignment, user | contextual |
+| `src/lib/organization/announcement-delivery.ts` | 12 | 0 | business, organizationAnnouncement, organizationAnnouncementRead, organizationConfigAudit, +2 | contextual |
+| `src/lib/organization/assignment-service.ts` | 12 | 0 | organizationConfigAudit, organizationLocation, staffLocationAssignment, user | contextual |
+| `src/lib/organization/brand-settings-service.ts` | 6 | 0 | organizationBrandSettings, organizationConfigAudit, organizationLocation | contextual |
+| `src/lib/organization/employee-groups.ts` | 20 | 0 | organizationConfigAudit, organizationEmployeeGroup, organizationEmployeeGroupMember, organizationLocation, +3 | contextual |
+| `src/lib/organization/franchise-ownership.ts` | 12 | 0 | organizationConfigAudit, organizationLocation, organizationMember, staffLocationAssignment | contextual |
 | `src/lib/organization/invitation-delivery.ts` | 4 | 0 | notificationLog, organizationInvitation | global (reviewed) |
-| `src/lib/organization/invitations.ts` | 17 | 0 | auditLog, notificationLog, organizationInvitation, organizationMember, +1 | scoped |
-| `src/lib/organization/location-service.ts` | 27 | 0 | appointment, barber, business, commissionEntry, +8 | scoped |
-| `src/lib/organization/report-query.ts` | 14 | 0 | appointment, barber, businessExpense, businessExpenseSettings, +6 | scoped |
-| `src/lib/organization/resolve.ts` | 2 | 1 | organizationMember | scoped |
-| `src/lib/organization/scheduled-report.ts` | 4 | 0 | organizationConfigAudit, organizationLocation, organizationReportingConfiguration | scoped |
-| `src/lib/organization/service-template-service.ts` | 6 | 0 | organizationConfigAudit, organizationServiceTemplate | scoped |
-| `src/lib/organization/staff-sms-consent.ts` | 10 | 0 | organizationLocation, organizationMember, staffLocationAssignment, staffSmsConsent, +1 | scoped |
-| `src/lib/payments/pos.ts` | 10 | 0 | appointment, payment, paymentSettings | scoped |
-| `src/lib/payments/providers/in-person.ts` | 6 | 1 | payment | scoped |
-| `src/lib/payments/providers/stripe.ts` | 8 | 1 | payment | scoped |
-| `src/lib/payroll.ts` | 14 | 0 | barber, business, commissionEntry, payment, +4 | scoped |
+| `src/lib/organization/invitations.ts` | 17 | 0 | auditLog, notificationLog, organizationInvitation, organizationMember, +1 | contextual |
+| `src/lib/organization/location-service.ts` | 27 | 0 | appointment, barber, business, commissionEntry, +8 | contextual |
+| `src/lib/organization/report-query.ts` | 14 | 0 | appointment, barber, businessExpense, businessExpenseSettings, +6 | contextual |
+| `src/lib/organization/resolve.ts` | 2 | 1 | organizationMember | contextual |
+| `src/lib/organization/scheduled-report.ts` | 4 | 0 | organizationConfigAudit, organizationLocation, organizationReportingConfiguration | contextual |
+| `src/lib/organization/service-template-service.ts` | 6 | 0 | organizationConfigAudit, organizationServiceTemplate | contextual |
+| `src/lib/organization/staff-sms-consent.ts` | 10 | 0 | organizationLocation, organizationMember, staffLocationAssignment, staffSmsConsent, +1 | contextual |
+| `src/lib/payments/pos.ts` | 10 | 0 | appointment, payment, paymentSettings | contextual |
+| `src/lib/payments/providers/in-person.ts` | 6 | 1 | payment | contextual |
+| `src/lib/payments/providers/stripe.ts` | 8 | 1 | payment | contextual |
+| `src/lib/payroll.ts` | 14 | 0 | barber, business, commissionEntry, payment, +4 | contextual |
 | `src/lib/platform-reliability/live-database-version.ts` | 0 | 1 | — | global (reviewed) |
-| `src/lib/platform-reliability/maintenance-history-store.ts` | 3 | 0 | maintenanceAction | scoped |
-| `src/lib/platform-reliability/repair-execution-runner.ts` | 6 | 0 | auditLog, maintenanceAction | scoped |
+| `src/lib/platform-reliability/maintenance-history-store.ts` | 3 | 0 | maintenanceAction | contextual |
+| `src/lib/platform-reliability/repair-execution-runner.ts` | 6 | 0 | auditLog, maintenanceAction | contextual |
 | `src/lib/platform-reliability/report-snapshot-store.ts` | 2 | 0 | maintenanceReportSnapshot | global (reviewed) |
 | `src/lib/platform-reliability/restore-drill-evidence.ts` | 1 | 0 | restoreDrill | global (reviewed) |
-| `src/lib/production-readiness.ts` | 1 | 0 | business | scoped |
-| `src/lib/provision-business.ts` | 15 | 0 | barber, barberService, business, schedule, +2 | scoped |
-| `src/lib/rebooking-engine.ts` | 3 | 0 | appointment, customer | scoped |
-| `src/lib/recurring.ts` | 5 | 0 | auditLog, blockedTime, business, businessClosure, +1 | scoped |
-| `src/lib/retention-dashboard.ts` | 4 | 0 | appointment | scoped |
-| `src/lib/review-requests.ts` | 19 | 0 | appointment, business, reviewRequest, reviewRequestSettings | scoped |
+| `src/lib/production-readiness.ts` | 1 | 0 | business | contextual |
+| `src/lib/provision-business.ts` | 15 | 0 | barber, barberService, business, schedule, +2 | contextual |
+| `src/lib/rebooking-engine.ts` | 3 | 0 | appointment, customer | contextual |
+| `src/lib/recurring.ts` | 5 | 0 | auditLog, blockedTime, business, businessClosure, +1 | contextual |
+| `src/lib/retention-dashboard.ts` | 4 | 0 | appointment | contextual |
+| `src/lib/review-requests.ts` | 19 | 0 | appointment, business, reviewRequest, reviewRequestSettings | contextual |
 | `src/lib/session-registry.ts` | 6 | 0 | userSession | global (reviewed) |
-| `src/lib/shop-reset.ts` | 31 | 0 | appointment, availabilityOverride, barber, barberRewardProgram, +20 | scoped |
+| `src/lib/shop-reset.ts` | 31 | 0 | appointment, availabilityOverride, barber, barberRewardProgram, +20 | contextual |
 | `src/lib/tenant-context.ts` | 0 | 4 | — | contextual |
-| `src/lib/tenant.ts` | 8 | 1 | business | scoped |
-| `src/lib/time-clock.ts` | 22 | 1 | barber, barberTimeClockAccess, timeClockBreak, timeClockEntry, +2 | scoped |
+| `src/lib/tenant.ts` | 8 | 1 | business | contextual |
+| `src/lib/time-clock.ts` | 22 | 1 | barber, barberTimeClockAccess, timeClockBreak, timeClockEntry, +2 | contextual |
 | `src/lib/two-factor-enrollment.ts` | 11 | 0 | twoFactorRecoveryCode, user | global (reviewed) |
-| `src/lib/website-content.ts` | 2 | 0 | websiteContent | scoped |
+| `src/lib/website-content.ts` | 2 | 0 | websiteContent | contextual |
 
 ## Global access, and why each one is allowed
 
