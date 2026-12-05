@@ -20,8 +20,8 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | --- | --- |
 | Files performing database operations | 137 |
 | Operations (Prisma calls and raw SQL) | 869 |
-| Scoped: a tenant key appears in a where clause or a write | 27 |
-| Contextual: takes a tenant id or a transaction client from its caller | 85 |
+| Scoped: a tenant key appears in a where clause or a write | 24 |
+| Contextual: takes a tenant id or a transaction client from its caller | 88 |
 | Global by review, with a recorded justification | 25 |
 | Unreviewed | 0 |
 
@@ -61,7 +61,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(dashboard)/barber-mode/page.tsx` | 2 | 0 | appointment, business | scoped |
 | `src/app/(dashboard)/dashboard/appointments/page.tsx` | 2 | 0 | appointment, barber | contextual |
 | `src/app/(dashboard)/dashboard/barbers/page.tsx` | 1 | 0 | barber | scoped |
-| `src/app/(dashboard)/dashboard/before-after/page.tsx` | 4 | 0 | barber, beforeAfterPair, mediaAsset, service | scoped |
+| `src/app/(dashboard)/dashboard/before-after/page.tsx` | 4 | 0 | barber, beforeAfterPair, mediaAsset, service | contextual |
 | `src/app/(dashboard)/dashboard/brand-setup/page.tsx` | 2 | 0 | user, websiteContent | scoped |
 | `src/app/(dashboard)/dashboard/cancellations/page.tsx` | 1 | 0 | cancellationRecord | scoped |
 | `src/app/(dashboard)/dashboard/customers/[id]/page.tsx` | 1 | 0 | customer | scoped |
@@ -69,7 +69,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(dashboard)/dashboard/ecommerce/page.tsx` | 1 | 0 | product | contextual |
 | `src/app/(dashboard)/dashboard/factory-launch/page.tsx` | 1 | 0 | user | global (reviewed) |
 | `src/app/(dashboard)/dashboard/factory-status/page.tsx` | 1 | 0 | user | global (reviewed) |
-| `src/app/(dashboard)/dashboard/getting-started/page.tsx` | 5 | 0 | barber, business, service, user, +1 | scoped |
+| `src/app/(dashboard)/dashboard/getting-started/page.tsx` | 5 | 0 | barber, business, service, user, +1 | contextual |
 | `src/app/(dashboard)/dashboard/growth/page.tsx` | 12 | 0 | appointment, barber, business, customer, +6 | contextual |
 | `src/app/(dashboard)/dashboard/growth/performance/page.tsx` | 8 | 0 | appointment, barber, commissionEntry, commissionSettings, +3 | contextual |
 | `src/app/(dashboard)/dashboard/inventory/page.tsx` | 2 | 0 | barber, inventoryItem | contextual |
@@ -85,7 +85,7 @@ Behavioural coverage lives in `tests/tenant-isolation.test.ts`,
 | `src/app/(dashboard)/dashboard/organization/regions/page.tsx` | 2 | 0 | organizationMember, user | scoped |
 | `src/app/(dashboard)/dashboard/organization/structure/page.tsx` | 8 | 0 | organizationAnnouncement, organizationBrandSettings, organizationLocation, organizationServicePriceException, +3 | contextual |
 | `src/app/(dashboard)/dashboard/page.tsx` | 2 | 0 | appointment, business | contextual |
-| `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | 0 | barber, service, user | scoped |
+| `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | 0 | barber, service, user | contextual |
 | `src/app/(dashboard)/dashboard/reliability/page.tsx` | 4 | 0 | backupRun, maintenanceAction, restoreDrill | contextual |
 | `src/app/(dashboard)/dashboard/reviews/page.tsx` | 2 | 0 | barber, review | contextual |
 | `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | 0 | barber, blockedTime, schedule | contextual |

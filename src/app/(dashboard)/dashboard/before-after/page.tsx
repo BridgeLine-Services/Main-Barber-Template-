@@ -1,6 +1,6 @@
 import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { authOptions } from '@/lib/auth'
 import { canManageBusiness } from '@/lib/permissions'
 import { BeforeAfterClient, type BeforeAfterPairItem, type Option, type MediaOption } from './BeforeAfterClient'
@@ -39,8 +39,9 @@ export default async function BeforeAfterPage() {
   let media: MediaOption[] = []
 
   try {
-    const [rawPairs, rawBarbers, rawServices, rawMedia] = await Promise.all([
-      prisma.beforeAfterPair.findMany({
+    const [rawPairs, rawBarbers, rawServices, rawMedia] = await withTenant(user.businessId, (tx) =>
+      Promise.all([
+        tx.beforeAfterPair.findMany({
         where: pairWhere,
         orderBy: { sortOrder: 'asc' },
         include: {
@@ -50,23 +51,24 @@ export default async function BeforeAfterPage() {
           service: { select: { id: true, name: true } },
         },
       }),
-      prisma.barber.findMany({
-        where: { businessId: user.businessId, isActive: true },
-        select: { id: true, name: true },
-        orderBy: { name: 'asc' },
-      }),
-      prisma.service.findMany({
-        where: { businessId: user.businessId, isActive: true },
-        select: { id: true, name: true },
-        orderBy: { name: 'asc' },
-      }),
-      prisma.mediaAsset.findMany({
-        where: { businessId: user.businessId, type: { in: PAIRABLE_MEDIA_TYPES } },
-        select: { id: true, url: true, type: true, altText: true },
-        orderBy: { createdAt: 'desc' },
-        take: 200,
-      }),
-    ])
+        tx.barber.findMany({
+          where: { businessId: user.businessId, isActive: true },
+          select: { id: true, name: true },
+          orderBy: { name: 'asc' },
+        }),
+        tx.service.findMany({
+          where: { businessId: user.businessId, isActive: true },
+          select: { id: true, name: true },
+          orderBy: { name: 'asc' },
+        }),
+        tx.mediaAsset.findMany({
+          where: { businessId: user.businessId, type: { in: PAIRABLE_MEDIA_TYPES } },
+          select: { id: true, url: true, type: true, altText: true },
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+        }),
+      ]),
+    )
 
     pairs = rawPairs.map((p) => ({
       id: p.id,

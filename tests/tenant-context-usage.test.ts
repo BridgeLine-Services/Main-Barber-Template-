@@ -156,6 +156,18 @@ for (const [file, model] of fourthSlice) {
   ok(`${file} reads ${model} inside it, not on the global client`, !readsOnGlobalClient(source, model))
 }
 
+// --- fifth slice: getting started, before/after, recurring ---
+const fifthSlice: Array<[string, string]> = [
+  ['src/app/(dashboard)/dashboard/getting-started/page.tsx', 'websiteContent'],
+  ['src/app/(dashboard)/dashboard/before-after/page.tsx', 'beforeAfterPair'],
+  ['src/app/(dashboard)/dashboard/recurring/page.tsx', 'barber'],
+]
+for (const [file, model] of fifthSlice) {
+  const source = readFileSync(join(root, file), 'utf8')
+  ok(`${file} opens a tenant transaction`, source.includes('withTenant('))
+  ok(`${file} reads ${model} inside it, not on the global client`, !readsOnGlobalClient(source, model))
+}
+
 const organizationResolver = readFileSync(join(root, 'src/lib/organization/resolve.ts'), 'utf8')
 // The home business is the shop the authenticated account belongs to, read from the user row
 // rather than from the request, and carried into the context the caller receives. The read moved

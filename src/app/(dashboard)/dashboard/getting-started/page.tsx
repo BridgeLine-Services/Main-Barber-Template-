@@ -8,6 +8,7 @@ import { STAGE_COPY, buildGuidanceProgress, copyForStage, inferStage, type ShopF
 import { readIntendedStage } from '@/lib/growth/stage-store'
 import { resolveStage, stageDefinition, BUSINESS_STAGES } from '@/lib/growth/stages'
 import { StageSelector } from '@/components/dashboard/StageSelector'
+import { withTenant } from '@/lib/tenant-context'
 
 const STATE_COPY = {
   done: { label: 'Done', tone: 'text-emerald-500' },
@@ -37,19 +38,21 @@ export default async function GettingStartedPage() {
   let intended: Awaited<ReturnType<typeof readIntendedStage>> = null
 
   try {
-    const [business, serviceCount, barberCount, content, intendedStage] = await Promise.all([
-      prisma.business.findUnique({
+    const [business, serviceCount, barberCount, content, intendedStage] = await withTenant(businessId, (tx) =>
+      Promise.all([
+        tx.business.findUnique({
         where: { id: businessId },
         select: { name: true, phone: true, address: true, hours: true },
       }),
-      prisma.service.count({ where: { businessId, isActive: true } }),
-      prisma.barber.count({ where: { businessId, isActive: true } }),
-      prisma.websiteContent.findUnique({
-        where: { businessId },
-        select: { publishedAt: true, publishedContent: true },
-      }),
-      readIntendedStage(businessId),
-    ])
+        tx.service.count({ where: { businessId, isActive: true } }),
+        tx.barber.count({ where: { businessId, isActive: true } }),
+        tx.websiteContent.findUnique({
+          where: { businessId },
+          select: { publishedAt: true, publishedContent: true },
+        }),
+        readIntendedStage(businessId),
+      ]),
+    )
     intended = intendedStage
     facts = {
       hasName: Boolean(business?.name?.trim()),
