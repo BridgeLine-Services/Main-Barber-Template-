@@ -2,6 +2,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
+import { withTenant } from '@/lib/tenant-context'
 import { LoyaltyClient } from './LoyaltyClient'
 import type { Tier } from './LoyaltyClient'
 
@@ -23,10 +24,12 @@ export default async function LoyaltyPage() {
   // Get current loyalty program
   let program: Awaited<ReturnType<typeof prisma.businessRewardProgram.findFirst>> = null
   try {
-    program = await prisma.businessRewardProgram.findFirst({
-      where: { businessId, isActive: true },
-      orderBy: { createdAt: 'desc' },
-    })
+    program = await withTenant(businessId, (tx) =>
+      tx.businessRewardProgram.findFirst({
+        where: { businessId, isActive: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+    )
   } catch (error) {
     console.error('Failed to load loyalty program:', error)
   }
