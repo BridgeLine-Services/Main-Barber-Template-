@@ -189,6 +189,22 @@ ok(
     !repairWorkflow.slice(0, commitStepIndex).includes('GH_TOKEN'),
 )
 ok('the final push configures git authentication after tests', /gh auth setup-git[\s\S]*git push origin/.test(commitStep))
+const packageValidationIndex = repairWorkflow.indexOf('- name: Confirm the package is already declared')
+const installIndex = repairWorkflow.indexOf('npm install --save-exact')
+ok(
+  'the repair workflow only upgrades dependencies already present in the manifest',
+  packageValidationIndex >= 0 &&
+    packageValidationIndex < installIndex &&
+    repairWorkflow.includes('Object.prototype.hasOwnProperty.call(packageJson[section] ?? {}, process.env.PACKAGE)'),
+)
+const testsIndex = repairWorkflow.indexOf('- name: Tests')
+const manifestBoundaryIndex = repairWorkflow.indexOf('- name: Confirm only the manifests changed')
+ok(
+  'the repair workflow rejects untracked and unexpected test outputs before committing',
+  manifestBoundaryIndex > testsIndex &&
+    manifestBoundaryIndex < commitStepIndex &&
+    repairWorkflow.includes('git ls-files --others --exclude-standard'),
+)
 
 // ─── Raw HTML injection does not spread ───────────────────────────────────
 
