@@ -5,6 +5,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { resolveBusiness } from '@/lib/tenant'
+import { withTenant } from '@/lib/tenant-context'
 import { getInitials } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -31,10 +32,12 @@ export default async function AboutPage() {
   try {
     business = await resolveBusiness()
     if (business) {
-      barbers = await prisma.barber.findMany({
-        where: { businessId: business.id, isActive: true },
-        orderBy: { order: 'asc' },
-      })
+      barbers = await withTenant(business.id, (tx) =>
+        tx.barber.findMany({
+          where: { businessId: business.id, isActive: true },
+          orderBy: { order: 'asc' },
+        }),
+      )
     }
   } catch (error) {
     console.error('Failed to load about page data:', error)

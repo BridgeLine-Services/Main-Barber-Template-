@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 45 | opens or joins a tenant transaction itself |
+| Calls a context helper | 50 | opens or joins a tenant transaction itself |
 | Threaded | 21 | takes a transaction client from its caller |
-| Filter only | 46 | filters by tenant, runs on the global client |
+| Filter only | 41 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -48,9 +48,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/no-shows/page.tsx` | 3 | appointment, noShowPolicy |
 | `src/app/(dashboard)/dashboard/recurring/page.tsx` | 3 | barber, service, user |
 | `src/app/(dashboard)/dashboard/schedule/page.tsx` | 3 | barber, blockedTime, schedule |
-| `src/app/(customer)/barbers/page.tsx` | 2 | barber, websiteContent |
-| `src/app/(customer)/layout.tsx` | 2 | businessSEO, websiteContent |
-| `src/app/(customer)/page.tsx` | 2 | businessSEO, websiteContent |
 | `src/app/(customer)/queue/page.tsx` | 2 | barber, service |
 | `src/app/(dashboard)/barber-mode/page.tsx` | 2 | appointment, business |
 | `src/app/(dashboard)/dashboard/brand-setup/page.tsx` | 2 | user, websiteContent |
@@ -65,8 +62,6 @@ when a file is added to it without a decision, so it can only shrink by design.
 | `src/app/(dashboard)/dashboard/services/page.tsx` | 2 | barber, service |
 | `src/app/(dashboard)/dashboard/website-preview/page.tsx` | 2 | business, websiteContent |
 | `src/components/customer/ShopStatus.tsx` | 2 | barber, waitlistEntry |
-| `src/app/(customer)/about/page.tsx` | 1 | barber |
-| `src/app/(customer)/faq/page.tsx` | 1 | faq |
 | `src/app/(dashboard)/dashboard/barbers/page.tsx` | 1 | barber |
 | `src/app/(dashboard)/dashboard/cancellations/page.tsx` | 1 | cancellationRecord |
 | `src/app/(dashboard)/dashboard/customers/[id]/page.tsx` | 1 | customer |
@@ -77,6 +72,11 @@ when a file is added to it without a decision, so it can only shrink by design.
 
 ## Files that already carry the context
 
+- `src/app/(customer)/about/page.tsx` (helper)
+- `src/app/(customer)/barbers/page.tsx` (helper)
+- `src/app/(customer)/faq/page.tsx` (helper)
+- `src/app/(customer)/layout.tsx` (helper)
+- `src/app/(customer)/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/appointments/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/ecommerce/page.tsx` (helper)
 - `src/app/(dashboard)/dashboard/marketing/page.tsx` (helper)

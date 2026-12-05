@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import { resolveBusiness } from '@/lib/tenant'
+import { withTenant } from '@/lib/tenant-context'
 import { prisma } from '@/lib/prisma'
 import { parseNavigation } from '@/lib/website-navigation'
 import { Navbar } from '@/components/customer/Navbar'
@@ -72,15 +73,15 @@ export default async function CustomerLayout({
   const shopEnabled = await isStorefrontUsable(business.id).catch(() => false)
 
   // Fetch SEO settings for this business
-  const seo = await prisma.businessSEO.findUnique({
-    where: { businessId: business.id },
-  }).catch(() => null)
+  const seo = await withTenant(business.id, (tx) =>
+    tx.businessSEO.findUnique({ where: { businessId: business.id } }),
+  ).catch(() => null)
 
   // Tenant visual identity: motion level enforced site-wide via MotionProvider,
   // preset + motion emitted as data attributes for CSS-level styling.
-  const rawContent = await prisma.websiteContent.findUnique({
-    where: { businessId: business.id },
-  }).catch(() => null)
+  const rawContent = await withTenant(business.id, (tx) =>
+    tx.websiteContent.findUnique({ where: { businessId: business.id } }),
+  ).catch(() => null)
   const content = rawContent?.publishedContent
     ? { ...rawContent, ...(rawContent.publishedContent as Record<string, unknown>) }
     : rawContent

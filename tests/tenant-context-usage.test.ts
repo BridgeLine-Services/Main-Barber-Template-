@@ -92,6 +92,23 @@ ok(
   /if \(!businessId\)/.test(customersRoute) && /status: 401/.test(customersRoute),
 )
 
+// --- public pages moved onto the tenant transaction (Phase 1 sweep) ---
+// A shop's own website is still a shop's data. Filtering by businessId on the global
+// client reads zero rows the moment policies are enforced, so these pages now open the
+// same transaction the dashboard does.
+const publicPages: Array<[string, string]> = [
+  ['src/app/(customer)/faq/page.tsx', 'faq'],
+  ['src/app/(customer)/barbers/page.tsx', 'barber'],
+  ['src/app/(customer)/page.tsx', 'websiteContent'],
+  ['src/app/(customer)/layout.tsx', 'businessSEO'],
+  ['src/app/(customer)/about/page.tsx', 'barber'],
+]
+for (const [file, model] of publicPages) {
+  const source = readFileSync(join(root, file), 'utf8')
+  ok(`${file} opens a tenant transaction`, source.includes('withTenant(business.id'))
+  ok(`${file} reads ${model} inside it, not on the global client`, !source.includes(`prisma.${model}.`))
+}
+
 const organizationResolver = readFileSync(join(root, 'src/lib/organization/resolve.ts'), 'utf8')
 // The home business is the shop the authenticated account belongs to, read from the user row
 // rather than from the request, and carried into the context the caller receives. The read moved
