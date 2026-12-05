@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon'
 import { prisma } from '@/lib/prisma'
+import { withOrganization } from '@/lib/tenant-context'
 import { buildConfigAuditEntry } from './config-audit'
 import { aggregateOnlyGuard } from './privacy'
 import { loadLocationRefs, loadLocationRollup } from './report-query'
@@ -20,32 +21,36 @@ async function recordReportPreparationFailure(
   disableSchedule = false,
 ) {
   try {
-    const result = await prisma.organizationReportingConfiguration.updateMany({
-      where: { id: configuration.id, enabled: true, nextRunAt: scheduledFor },
-      data: {
-        enabled: disableSchedule ? false : true,
-        nextRunAt,
-        lastDeliveryStatus: 'FAILED',
-        lastDeliveryAt: at,
-        lastDeliveryError: disableSchedule
-          ? 'Schedule settings need review before another report can be sent.'
-          : 'The report could not be prepared; no email was sent.',
-      },
-    })
-    if (result.count !== 1) return
-    await prisma.organizationConfigAudit.create({
-      data: buildConfigAuditEntry({
-        organizationId: configuration.organizationId,
-        actorId: null,
-        action: 'organization-report.prepare.failed',
-        entity: 'OrganizationReportingConfiguration',
-        entityId: configuration.id,
-        summary: 'Scheduled organization report could not be prepared; no email was sent.',
-        previousValue: { status: 'PENDING' },
-        newValue: { status: 'FAILED' },
-        at: at.toISOString(),
+    const result = await withOrganization(configuration.organizationId, (tx) =>
+      tx.organizationReportingConfiguration.updateMany({
+        where: { id: configuration.id, enabled: true, nextRunAt: scheduledFor },
+        data: {
+          enabled: disableSchedule ? false : true,
+          nextRunAt,
+          lastDeliveryStatus: 'FAILED',
+          lastDeliveryAt: at,
+          lastDeliveryError: disableSchedule
+            ? 'Schedule settings need review before another report can be sent.'
+            : 'The report could not be prepared; no email was sent.',
+        },
       }),
-    })
+    )
+    if (result.count !== 1) return
+    await withOrganization(configuration.organizationId, (tx) =>
+      tx.organizationConfigAudit.create({
+        data: buildConfigAuditEntry({
+          organizationId: configuration.organizationId,
+          actorId: null,
+          action: 'organization-report.prepare.failed',
+          entity: 'OrganizationReportingConfiguration',
+          entityId: configuration.id,
+          summary: 'Scheduled organization report could not be prepared; no email was sent.',
+          previousValue: { status: 'PENDING' },
+          newValue: { status: 'FAILED' },
+          at: at.toISOString(),
+        }),
+      }),
+    )
   } catch {
     console.error('[organization-report] could not record report preparation failure')
   }
@@ -121,6 +126,7 @@ function periodRange(now: Date, days: number) {
 }
 
 export async function enqueueDueOrganizationReports(now: Date = new Date()) {
+  // The scheduler discovers due organizations globally, then scopes each organization's work below.
   const due = await prisma.organizationReportingConfiguration.findMany({
     where: {
       metric: ORGANIZATION_AGGREGATE_REPORT_METRIC,
@@ -162,11 +168,13 @@ export async function enqueueDueOrganizationReports(now: Date = new Date()) {
         throw new Error('Report delivery settings are incomplete.')
       }
 
-      const locations = await prisma.organizationLocation.findMany({
-        where: { organizationId: config.organizationId },
-        select: { businessId: true },
-      })
-      const refs = await loadLocationRefs(locations.map((location) => location.businessId))
+      const locations = await withOrganization(config.organizationId, (tx) =>
+        tx.organizationLocation.findMany({
+          where: { organizationId: config.organizationId },
+          select: { businessId: true },
+        }),
+      )
+      const refs = await loadLocationRefs(config.organizationId, locations.map((location) => location.businessId))
       const range = periodRange(now, config.reportingPeriodDays)
       const rollups = await Promise.all(
         refs.map((ref) => loadLocationRollup(ref, { start: range.start, end: range.end, label: range.label })),
@@ -178,7 +186,7 @@ export async function enqueueDueOrganizationReports(now: Date = new Date()) {
       const privacy = aggregateOnlyGuard(report)
       if (!privacy.safe) throw new Error('Aggregate report privacy check failed.')
 
-      const created = await prisma.$transaction(async (transaction) => {
+      const created = await withOrganization(config.organizationId, async (transaction) => {
         const claim = await transaction.organizationReportingConfiguration.updateMany({
           where: { id: config.id, enabled: true, nextRunAt: scheduledFor },
           data: {

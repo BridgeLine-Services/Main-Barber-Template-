@@ -1,17 +1,18 @@
 /**
  * Reading the numbers behind an organization report (Priority 2 stage 3).
  *
- * Every query is scoped to a business id that came from the resolved organization context,
- * never from a request. Each figure is read inside its own try/catch so one unreadable
- * source produces "unknown" for that figure rather than a zero that looks like a fact.
+ * Every query runs inside a tenant and organization context derived from resolved server
+ * context, never from a request. Each figure is read in its own transaction so one
+ * unreadable source produces "unknown" rather than a zero or an aborted report.
  *
  * This module returns counts and money only. It never selects a customer name, email,
  * phone or address, which is what keeps corporate reporting aggregate.
  */
 
-import { prisma } from '@/lib/prisma'
+import type { Prisma } from '@prisma/client'
 import { confirmedExpenseTotal } from '@/lib/expenses'
 import { weeklyOpenMinutes, type ScheduleRow } from '@/lib/analytics/utilisation'
+import { assertOrganizationId, assertTenantId, withOrganization, withTenantAndOrganization } from '@/lib/tenant-context'
 import type { LocationRollup } from './reporting'
 
 export interface ReportRange {
@@ -22,14 +23,19 @@ export interface ReportRange {
 
 export interface LocationRef {
   businessId: string
+  organizationId: string
   name: string
   region: string | null
   status: string
 }
 
-async function safely<T>(read: () => Promise<T>): Promise<T | null> {
+async function safely<T>(
+  businessId: string,
+  organizationId: string,
+  read: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T | null> {
   try {
-    return await read()
+    return await withTenantAndOrganization(businessId, organizationId, read)
   } catch {
     return null
   }
@@ -39,17 +45,18 @@ const SETTLED = ['SUCCEEDED', 'PARTIALLY_REFUNDED', 'REFUNDED'] as const
 const COUNTS_AS_BOOKED = ['COMPLETED', 'CONFIRMED', 'PENDING', 'RESCHEDULED'] as const
 
 export async function loadLocationRollup(location: LocationRef, range: ReportRange): Promise<LocationRollup> {
-  const businessId = location.businessId
+  const businessId = assertTenantId(location.businessId)
+  const organizationId = assertOrganizationId(location.organizationId)
   const window = { gte: range.start, lte: range.end }
 
   const [appointments, completed, cancelled] = await Promise.all([
-    safely(() => prisma.appointment.count({ where: { businessId, startTime: window } })),
-    safely(() => prisma.appointment.count({ where: { businessId, startTime: window, status: 'COMPLETED' } })),
-    safely(() => prisma.appointment.count({ where: { businessId, startTime: window, status: 'CANCELLED' } })),
+    safely(businessId, organizationId, (tx) => tx.appointment.count({ where: { businessId, startTime: window } })),
+    safely(businessId, organizationId, (tx) => tx.appointment.count({ where: { businessId, startTime: window, status: 'COMPLETED' } })),
+    safely(businessId, organizationId, (tx) => tx.appointment.count({ where: { businessId, startTime: window, status: 'CANCELLED' } })),
   ])
 
-  const paymentRows = await safely(() =>
-    prisma.payment.findMany({
+  const paymentRows = await safely(businessId, organizationId, (tx) =>
+    tx.payment.findMany({
       where: { businessId, createdAt: window, status: { in: [...SETTLED] } },
       select: { amount: true, refundedAmount: true, kind: true },
     }),
@@ -63,8 +70,8 @@ export async function loadLocationRollup(location: LocationRef, range: ReportRan
     : null
   const netRevenueCents = grossRevenueCents !== null && refundsCents !== null ? grossRevenueCents - refundsCents : null
 
-  const commissionRows = await safely(() =>
-    prisma.commissionEntry.findMany({
+  const commissionRows = await safely(businessId, organizationId, (tx) =>
+    tx.commissionEntry.findMany({
       where: { businessId, createdAt: window },
       select: { commissionAmount: true, adjustment: true, refundAdjustment: true },
     }),
@@ -74,8 +81,8 @@ export async function loadLocationRollup(location: LocationRef, range: ReportRan
     : null
 
   const [expenseSettings, expenseRows] = await Promise.all([
-    safely(() => prisma.businessExpenseSettings.findUnique({ where: { businessId }, select: { enabled: true, completeThrough: true } })),
-    safely(() => prisma.businessExpense.findMany({
+    safely(businessId, organizationId, (tx) => tx.businessExpenseSettings.findUnique({ where: { businessId }, select: { enabled: true, completeThrough: true } })),
+    safely(businessId, organizationId, (tx) => tx.businessExpense.findMany({
       where: { businessId, archivedAt: null, expenseDate: window },
       select: { amountMinor: true, currency: true },
     })),
@@ -83,9 +90,9 @@ export async function loadLocationRollup(location: LocationRef, range: ReportRan
   const rangeEndDay = new Date(Date.UTC(range.end.getUTCFullYear(), range.end.getUTCMonth(), range.end.getUTCDate()))
   const recordedExpensesCents = confirmedExpenseTotal(expenseSettings, expenseRows, rangeEndDay)
 
-  const newCustomers = await safely(() => prisma.customer.count({ where: { businessId, createdAt: window } }))
-  const returningRows = await safely(() =>
-    prisma.appointment.findMany({
+  const newCustomers = await safely(businessId, organizationId, (tx) => tx.customer.count({ where: { businessId, createdAt: window } }))
+  const returningRows = await safely(businessId, organizationId, (tx) =>
+    tx.appointment.findMany({
       where: { businessId, startTime: window, status: 'COMPLETED', customer: { createdAt: { lt: range.start } } },
       select: { customerId: true },
       distinct: ['customerId'],
@@ -93,18 +100,18 @@ export async function loadLocationRollup(location: LocationRef, range: ReportRan
   )
   const returningCustomers = returningRows ? returningRows.length : null
 
-  const activeMemberships = await safely(() => prisma.membership.count({ where: { businessId, status: 'ACTIVE' } }))
-  const staffCount = await safely(() => prisma.barber.count({ where: { businessId } }))
+  const activeMemberships = await safely(businessId, organizationId, (tx) => tx.membership.count({ where: { businessId, status: 'ACTIVE' } }))
+  const staffCount = await safely(businessId, organizationId, (tx) => tx.barber.count({ where: { businessId } }))
 
   // Schedules belong to barbers, so the business is reached through the barber relation.
-  const schedules = await safely(() =>
-    prisma.schedule.findMany({
+  const schedules = await safely(businessId, organizationId, (tx) =>
+    tx.schedule.findMany({
       where: { barber: { businessId } },
       select: { dayOfWeek: true, startTime: true, endTime: true, isOff: true },
     }),
   )
-  const bookedRows = await safely(() =>
-    prisma.appointment.findMany({
+  const bookedRows = await safely(businessId, organizationId, (tx) =>
+    tx.appointment.findMany({
       where: { businessId, startTime: window, status: { in: [...COUNTS_AS_BOOKED] } },
       select: { startTime: true, endTime: true },
     }),
@@ -145,13 +152,17 @@ export async function loadLocationRollup(location: LocationRef, range: ReportRan
   }
 }
 
-export async function loadLocationRefs(businessIds: string[]): Promise<LocationRef[]> {
+export async function loadLocationRefs(organizationId: string, businessIds: string[]): Promise<LocationRef[]> {
   if (businessIds.length === 0) return []
-  const rows = await prisma.organizationLocation.findMany({
-    where: { businessId: { in: businessIds } },
-    select: { businessId: true, region: true, status: true, business: { select: { name: true } } },
-  })
+  const organizationScope = assertOrganizationId(organizationId)
+  const rows = await withOrganization(organizationScope, (tx) =>
+    tx.organizationLocation.findMany({
+      where: { organizationId: organizationScope, businessId: { in: businessIds } },
+      select: { organizationId: true, businessId: true, region: true, status: true, business: { select: { name: true } } },
+    }),
+  )
   return rows.map((row) => ({
+    organizationId: row.organizationId,
     businessId: row.businessId,
     name: row.business.name,
     region: row.region,

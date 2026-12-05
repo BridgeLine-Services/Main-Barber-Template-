@@ -15,9 +15,9 @@ about the transaction, not just about the filter.
 
 | State | Files | Meaning |
 | --- | --- | --- |
-| Calls a context helper | 40 | opens or joins a tenant transaction itself |
+| Calls a context helper | 42 | opens or joins a tenant transaction itself |
 | Threaded | 1 | takes a transaction client from its caller |
-| Filter only | 71 | filters by tenant, runs on the global client |
+| Filter only | 69 | filters by tenant, runs on the global client |
 | Global by review | 25 | no tenant rows, reason recorded |
 
 ## The backlog, in the order it should be worked
@@ -28,10 +28,8 @@ when a file is added to it without a decision, so it can only shrink by design.
 
 | File | Operations | Models |
 | --- | --- | --- |
-| `src/lib/organization/report-query.ts` | 14 | appointment, barber, businessExpense, businessExpenseSettings, commissionEntry, +5 |
 | `src/lib/payments/providers/stripe.ts` | 9 | payment |
 | `src/lib/payments/providers/in-person.ts` | 7 | payment |
-| `src/lib/organization/scheduled-report.ts` | 4 | organizationConfigAudit, organizationLocation, organizationReportingConfiguration |
 | `src/components/analytics/UtilisationSummary.tsx` | 3 | appointment, membership, schedule |
 | `src/app/(dashboard)/dashboard/ecommerce/page.tsx` | 1 | product |
 | `src/lib/organization/location-service.ts` | 27 | appointment, barber, business, commissionEntry, customer, +7 |
@@ -128,7 +126,9 @@ when a file is added to it without a decision, so it can only shrink by design.
 - `src/lib/memberships.ts` (helper)
 - `src/lib/multi-location.ts` (helper)
 - `src/lib/onboarding.ts` (helper)
+- `src/lib/organization/report-query.ts` (helper)
 - `src/lib/organization/resolve.ts` (helper)
+- `src/lib/organization/scheduled-report.ts` (helper)
 - `src/lib/organization/service-template-service.ts` (helper)
 - `src/lib/payments/pos.ts` (helper)
 - `src/lib/payroll.ts` (helper)

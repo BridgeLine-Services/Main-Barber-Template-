@@ -88,6 +88,18 @@ export interface ExecutionOutcome {
   message: string
 }
 
+function resultWithPullRequest(
+  message: string,
+  failureReason: string | null,
+  pullRequestUrl: string | null,
+): string {
+  const summary = failureReason ? `${message} ${failureReason}` : message
+  const safePullRequestUrl = pullRequestUrl && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(pullRequestUrl)
+    ? pullRequestUrl
+    : null
+  return safePullRequestUrl ? `${summary} Pull request: ${safePullRequestUrl}` : summary
+}
+
 /** Persists the attempt and its outcome onto the action row. Idempotent by executionState. */
 function storeFor(action: ApprovedActionRow, businessId: string): RepairExecutionStore {
   return {
@@ -106,7 +118,7 @@ function storeFor(action: ApprovedActionRow, businessId: string): RepairExecutio
         where: { id: action.id, businessId },
         data: {
           executionState: result.state,
-          result: details.failureReason ? `${result.message} ${details.failureReason}` : result.message,
+          result: resultWithPullRequest(result.message, details.failureReason, details.pullRequestUrl),
           testsPassed: result.testsPassed,
           // Never true: this system prepares a change and stops. A deployment is a separate act.
           deploymentSucceeded: false,

@@ -197,6 +197,25 @@ ok(
     packageValidationIndex < installIndex &&
     repairWorkflow.includes('Object.prototype.hasOwnProperty.call(packageJson[section] ?? {}, process.env.PACKAGE)'),
 )
+const provenanceIndex = repairWorkflow.indexOf('- name: Verify branch provenance before running repository code')
+const setupNodeIndex = repairWorkflow.indexOf('- uses: actions/setup-node@')
+ok(
+  'branch provenance is verified before dependency scripts or tests run',
+  provenanceIndex > 0 &&
+    provenanceIndex < setupNodeIndex &&
+    repairWorkflow.includes('git merge-base --is-ancestor "$BASE_SHA" "$trusted_base"') &&
+    repairWorkflow.includes('if [ "$BASE_BRANCH" != "$DEFAULT_BRANCH" ]') &&
+    repairWorkflow.includes('if [ "$branch_head" != "$BASE_SHA" ]'),
+)
+const packageScriptsIndex = repairWorkflow.indexOf('- name: Verify package scripts and file scope before tests')
+const typecheckIndex = repairWorkflow.indexOf('- name: Typecheck')
+ok(
+  'trusted package scripts and file scope are checked before repository commands',
+  packageScriptsIndex > provenanceIndex &&
+    packageScriptsIndex < typecheckIndex &&
+    repairWorkflow.includes('base.scripts ?? {}') &&
+    repairWorkflow.includes('current.scripts ?? {}'),
+)
 const testsIndex = repairWorkflow.indexOf('- name: Tests')
 const manifestBoundaryIndex = repairWorkflow.indexOf('- name: Confirm only the manifests changed')
 ok(

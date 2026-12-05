@@ -53,8 +53,6 @@ export interface RepairExecutionSummary {
   failed: number
   /** Approved repairs that could not start because execution is not configured. */
   unavailable: number
-  /** Prepared changes that carry a pull request reference the owner can open. */
-  pullRequests: Array<{ component: string; url: string | null }>
 }
 
 const WARN_HOURS = 36

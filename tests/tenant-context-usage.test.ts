@@ -109,6 +109,27 @@ ok(
     && /homeBusinessId,/.test(organizationResolver),
 )
 
+const organizationReportQuery = readFileSync(join(root, 'src/lib/organization/report-query.ts'), 'utf8')
+ok(
+  'organization report figures use both the resolved shop and organization context',
+  organizationReportQuery.includes('withTenantAndOrganization(businessId, organizationId, read)')
+    && organizationReportQuery.includes('assertTenantId(location.businessId)')
+    && organizationReportQuery.includes('assertOrganizationId(location.organizationId)')
+    && !/prisma\.[A-Za-z]+\./.test(organizationReportQuery),
+)
+ok(
+  'organization location references are read within organization context',
+  organizationReportQuery.includes('withOrganization(organizationScope')
+    && organizationReportQuery.includes('where: { organizationId: organizationScope, businessId: { in: businessIds } }'),
+)
+const scheduledOrganizationReport = readFileSync(join(root, 'src/lib/organization/scheduled-report.ts'), 'utf8')
+ok(
+  'scheduled report work is organization-scoped after global due-item discovery',
+  scheduledOrganizationReport.includes('const due = await prisma.organizationReportingConfiguration.findMany')
+    && scheduledOrganizationReport.includes('withOrganization(config.organizationId')
+    && scheduledOrganizationReport.includes('loadLocationRefs(config.organizationId'),
+)
+
 // --- the two boundaries, and what each one refuses ------------------------
 // These run before any query, so they need no database: the point is that an
 // unusable scope is refused in the application rather than becoming an empty result
